@@ -2,12 +2,12 @@
 use crate::tools;
 use nuwacraft::{
     geometry::{Mesh, Pack},
-    glb, render,
+    glb, params, render,
 };
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use std::{
-    collections::HashMap,
+    collections::{BTreeMap, HashMap},
     fs,
     io::{Read, Write},
     path::{Path, PathBuf},
@@ -15,14 +15,8 @@ use std::{
 };
 
 pub const PACK: &str = "mh-reference";
-const PARAMETERS: [&str; 2] = ["shoulder_width", "nose_width"];
-
-#[derive(Clone, Serialize, Deserialize, PartialEq)]
-#[serde(deny_unknown_fields)]
-struct Values {
-    shoulder_width: f64,
-    nose_width: f64,
-}
+const LEGACY_DIGEST: &str = "bca0ce43e537e9dc6d50eceb8cbb16ba69fb796065293adfb99dbe8276fb46d5";
+type Values = BTreeMap<String, f64>;
 #[derive(Clone, Serialize, Deserialize, PartialEq)]
 #[serde(deny_unknown_fields)]
 struct AssetRef {
@@ -36,31 +30,55 @@ struct Card {
     evaluator_version: String,
     asset_pack: AssetRef,
     name: String,
+    #[serde(deserialize_with = "deserialize_values")]
     values: Values,
     locked: Vec<String>,
 }
+
+fn deserialize_values<'de, D: serde::Deserializer<'de>>(
+    deserializer: D,
+) -> Result<Values, D::Error> {
+    struct UniqueValues;
+    impl<'de> serde::de::Visitor<'de> for UniqueValues {
+        type Value = Values;
+        fn expecting(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+            f.write_str("a parameter object with unique numeric fields")
+        }
+        fn visit_map<A: serde::de::MapAccess<'de>>(self, mut map: A) -> Result<Values, A::Error> {
+            let mut values = Values::new();
+            while let Some((key, value)) = map.next_entry::<String, f64>()? {
+                if values.insert(key.clone(), value).is_some() {
+                    return Err(serde::de::Error::custom(format!(
+                        "Duplicate parameter: {key}"
+                    )));
+                }
+            }
+            Ok(values)
+        }
+    }
+    deserializer.deserialize_map(UniqueValues)
+}
 impl Card {
-    fn new(pack: &Pack, name: &str, values: &Value) -> Self {
-        Self {
-            schema_version: 1,
-            evaluator_version: "0.1".into(),
+    fn new(pack: &Pack, name: &str, args: &Value) -> Result<Self, Value> {
+        let mut values = params::defaults();
+        values.extend(overrides(args)?);
+        Ok(Self {
+            schema_version: 2,
+            evaluator_version: "0.2".into(),
             asset_pack: AssetRef {
                 id: PACK.into(),
                 digest: pack.digest.clone(),
             },
             name: name.into(),
-            values: Values {
-                shoulder_width: values["shoulder_width"].as_f64().unwrap_or(0.),
-                nose_width: values["nose_width"].as_f64().unwrap_or(0.),
-            },
+            values,
             locked: Vec::new(),
-        }
+        })
     }
     fn validate(&self, pack: &Pack) -> Result<(), Value> {
-        if self.schema_version != 1 || self.evaluator_version != "0.1" {
+        if self.schema_version != 2 || self.evaluator_version != "0.2" {
             return Err(error(
                 "unsupported_card_version",
-                "Expected schema 1 and evaluator 0.1",
+                "Expected schema 2 and evaluator 0.2",
             ));
         }
         if self.asset_pack.id != PACK || self.asset_pack.digest != pack.digest {
@@ -74,19 +92,94 @@ impl Card {
                 .locked
                 .iter()
                 .enumerate()
-                .any(|(i, k)| !PARAMETERS.contains(&k.as_str()) || self.locked[..i].contains(k))
+                .any(|(i, k)| !params::KEYS.contains(&k.as_str()) || self.locked[..i].contains(k))
         {
             return Err(error(
                 "invalid_card",
                 "Check the name and locked parameter names",
             ));
         }
+        validate_values(&self.values, &params::KEYS)?;
         Ok(())
     }
+    /// Only the exact released v0.1 format and asset fingerprint may migrate.
+    /// The caller owns this deserialized copy; the source file is never rewritten.
+    fn migrate(&mut self, pack: &Pack) -> Result<bool, Value> {
+        if self.schema_version != 1 {
+            return Ok(false);
+        }
+        if self.evaluator_version != "0.1" {
+            return Err(error(
+                "unsupported_card_version",
+                "Schema 1 requires evaluator 0.1",
+            ));
+        }
+        if self.asset_pack.id != PACK || self.asset_pack.digest != LEGACY_DIGEST {
+            return Err(error(
+                "asset_mismatch",
+                "Only the authentic v0.1 asset fingerprint can migrate",
+            ));
+        }
+        validate_values(&self.values, &["shoulder_width", "nose_width"])?;
+        if self.locked.iter().enumerate().any(|(i, k)| {
+            !["shoulder_width", "nose_width"].contains(&k.as_str()) || self.locked[..i].contains(k)
+        }) {
+            return Err(error("invalid_card", "Invalid legacy parameter locks"));
+        }
+        let mut values = params::defaults();
+        values.extend(self.values.clone());
+        self.values = values;
+        self.schema_version = 2;
+        self.evaluator_version = "0.2".into();
+        self.asset_pack.digest = pack.digest.clone();
+        Ok(true)
+    }
     fn mesh(&self, pack: &Pack) -> Result<Mesh, Value> {
-        pack.evaluate(self.values.shoulder_width, self.values.nose_width)
+        pack.shape(&self.values)
             .map_err(|e| error("invalid_geometry", e))
     }
+}
+
+fn validate_values(values: &Values, keys: &[&str]) -> Result<(), Value> {
+    if values.len() != keys.len() || keys.iter().any(|k| !values.contains_key(*k)) {
+        return Err(error(
+            "invalid_card",
+            "Card must contain exactly the full parameter set for its schema",
+        ));
+    }
+    for (key, value) in values {
+        let (min, max) = if key == "height_cm" {
+            (145., 192.)
+        } else {
+            (-1., 1.)
+        };
+        if !value.is_finite() || *value < min || *value > max {
+            return Err(error(
+                "invalid_card",
+                format!("Parameter {key} is outside its permitted range"),
+            ));
+        }
+    }
+    Ok(())
+}
+
+fn overrides(args: &Value) -> Result<Values, Value> {
+    let mut values = if let Some(id) = args["preset"].as_str() {
+        params::preset(id).ok_or_else(|| error("invalid_argument", "Unknown preset"))?
+    } else {
+        BTreeMap::new()
+    };
+    if let Some(fields) = args["values"].as_object() {
+        for (key, value) in fields {
+            values.insert(
+                key.clone(),
+                value
+                    .as_f64()
+                    .ok_or_else(|| error("invalid_argument", "Parameter must be numeric"))?,
+            );
+        }
+    }
+    Ok(values)
 }
 
 struct Character {
@@ -102,37 +195,36 @@ impl Character {
     fn edit(&mut self, pack: &Pack, id: &str, args: &Value) -> Result<Value, Value> {
         let mut next = self.card.clone();
         if let Some(locked) = args["locked"].as_array() {
-            next.locked = PARAMETERS
+            next.locked = params::KEYS
                 .iter()
                 .filter(|k| locked.iter().any(|v| v.as_str() == Some(**k)))
                 .map(|k| k.to_string())
                 .collect();
         }
         let mut changes = json!({});
-        for key in PARAMETERS {
-            if let Some(value) = args["values"][key].as_f64() {
+        for (key, value) in overrides(args)? {
+            let previous = self.card.values[&key];
+            // Presets may repeat a locked value unchanged. An explicit write to a
+            // locked field retains the v0.1 rejection rule, even if it is a no-op.
+            if previous != value || args["values"].get(&key).is_some() {
                 if self
                     .card
                     .locked
                     .iter()
                     .chain(&next.locked)
-                    .any(|k| k == key)
+                    .any(|k| k == &key)
                 {
                     return Err(
                         json!({"code":"parameter_locked","field":key,"message":"Unlock this parameter in a separate edit first."}),
                     );
                 }
-                let slot = if key == "shoulder_width" {
-                    &mut next.values.shoulder_width
-                } else {
-                    &mut next.values.nose_width
-                };
-                if *slot != value {
-                    changes[key] = json!({"from":*slot,"to":value});
-                    *slot = value;
+                if previous != value {
+                    changes[&key] = json!({"from":previous,"to":value});
+                    next.values.insert(key, value);
                 }
             }
         }
+        next.validate(pack)?;
         if next != self.card {
             let mesh = next.mesh(pack)?;
             self.measurements = measurements(&mesh);
@@ -147,7 +239,7 @@ impl Character {
 
 pub fn measurements(m: &Mesh) -> Value {
     let round = |x: f64| (x * 1e10).round() / 1e10;
-    json!({"unit":"source_obj","shoulder_joint_span":round(m.shoulder_joint_span),"nose_probe_span":round(m.nose_probe_span)})
+    json!({"unit":"source_obj","shoulder_joint_span":round(m.shoulder_joint_span),"nose_probe_span":round(m.nose_probe_span),"height_cm":round(m.height_cm)})
 }
 pub fn error(code: &str, message: impl ToString) -> Value {
     json!({"code":code,"message":message.to_string()})
@@ -272,20 +364,23 @@ impl Session {
             return Err(error("unknown_pack", "Use mh-reference"));
         }
         if name == "list_parameters" {
-            return Ok((
-                json!({"pack_id":PACK,"digest":self.pack.digest,"frames":["body","head"],
-                "views":["front","three_quarter","side","back"],"parameters":[
-                {"name":"shoulder_width","min":-1,"max":1,"default":0,"unit":"unitless","region":"shoulders","framing":"body"},
-                {"name":"nose_width","min":-1,"max":1,"default":0,"unit":"unitless","region":"nose","framing":"head"}
-                ]}),
-                None,
-            ));
+            let mut catalog = params::catalog();
+            catalog["pack_id"] = json!(PACK);
+            catalog["digest"] = json!(self.pack.digest);
+            catalog["frames"] = json!(["body", "head"]);
+            catalog["views"] = json!(["front", "three_quarter", "side", "back"]);
+            return Ok((catalog, None));
         }
         if name == "create_character" || name == "load_character" {
-            let card = if name == "create_character" {
-                Card::new(&self.pack, a["name"].as_str().unwrap(), &a["values"])
+            let mut card = if name == "create_character" {
+                Card::new(&self.pack, a["name"].as_str().unwrap(), a)?
             } else {
                 self.load(a["card_id"].as_str().unwrap())?
+            };
+            let migrated = if name == "load_character" {
+                card.migrate(&self.pack)?
+            } else {
+                false
             };
             card.validate(&self.pack)?;
             let mesh = card.mesh(&self.pack)?;
@@ -295,7 +390,10 @@ impl Session {
                 measurements: measurements(&mesh),
             };
             let id = format!("c{}-{}", new_id(), self.actors.len() + 1);
-            let out = actor.info(&id);
+            let mut out = actor.info(&id);
+            if migrated {
+                out["migration"] = json!({"from_schema_version":1,"from_evaluator_version":"0.1","to_schema_version":2,"to_evaluator_version":"0.2","source_card_unchanged":true,"message":"Loaded an authentic v0.1 card into v0.2 with defaults for new parameters. Save to create a new v0.2 card; the original is unchanged."});
+            }
             self.actors.insert(id, actor);
             return Ok((out, None));
         }
@@ -343,5 +441,156 @@ impl Session {
             _ => return Err(error("unknown_tool", name)),
         }
         Ok((out, image))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn v02_cards_presets_and_legacy_migration_are_strict() {
+        let pack = Pack::load().unwrap();
+        let card = Card::new(
+            &pack,
+            "青柳",
+            &json!({"preset":"willow","values":{"nose_width":0.125}}),
+        )
+        .unwrap();
+        card.validate(&pack).unwrap();
+        assert_eq!(card.values.len(), params::KEYS.len());
+        assert_eq!(card.values["nose_width"], 0.125);
+        assert_eq!(
+            card.values["height_cm"],
+            params::preset("willow").unwrap()["height_cm"]
+        );
+        let roundtrip: Card = serde_json::from_value(serde_json::to_value(&card).unwrap()).unwrap();
+        assert!(roundtrip == card);
+        for key in params::KEYS {
+            let mut bad = card.clone();
+            bad.values.remove(key);
+            assert!(bad.validate(&pack).is_err());
+        }
+        let mut bad = card.clone();
+        bad.values.insert("unknown".into(), 0.);
+        assert!(bad.validate(&pack).is_err());
+        for (key, value) in [
+            ("height_cm", 144.99),
+            ("height_cm", 192.01),
+            ("face_width", 1.01),
+            ("nose_depth", f64::NAN),
+        ] {
+            let mut bad = card.clone();
+            bad.values.insert(key.into(), value);
+            assert!(bad.validate(&pack).is_err());
+        }
+        let mut bad = card.clone();
+        bad.locked = vec!["height_cm".into(), "height_cm".into()];
+        assert!(bad.validate(&pack).is_err());
+        let mut bad = card.clone();
+        bad.name = "  ".into();
+        assert!(bad.validate(&pack).is_err());
+        let mut bad = card.clone();
+        bad.asset_pack.digest = "incorrect".into();
+        assert!(bad.validate(&pack).is_err());
+        let mut bad = card.clone();
+        bad.evaluator_version = "0.1".into();
+        assert!(bad.validate(&pack).is_err());
+        let legacy = json!({"schema_version":1,"evaluator_version":"0.1","asset_pack":{"id":PACK,"digest":LEGACY_DIGEST},"name":"旧角色","values":{"shoulder_width":0.5,"nose_width":-0.5},"locked":["nose_width"]});
+        let mut migrated: Card = serde_json::from_value(legacy.clone()).unwrap();
+        assert!(migrated.migrate(&pack).unwrap());
+        migrated.validate(&pack).unwrap();
+        assert_eq!(migrated.schema_version, 2);
+        assert_eq!(migrated.values["shoulder_width"], 0.5);
+        assert_eq!(migrated.values["nose_width"], -0.5);
+        assert_eq!(migrated.values["height_cm"], 166.589);
+        assert_eq!(migrated.locked, vec!["nose_width"]);
+        assert!(!migrated.migrate(&pack).unwrap());
+        for (field, value) in [("digest", json!("untrusted")), ("id", json!("other"))] {
+            let mut bad = legacy.clone();
+            bad["asset_pack"][field] = value;
+            let mut bad: Card = serde_json::from_value(bad).unwrap();
+            assert!(bad.migrate(&pack).is_err());
+        }
+        for values in [
+            json!({"shoulder_width":0.}),
+            json!({"shoulder_width":0.,"nose_width":0.,"face_width":0.}),
+            json!({"shoulder_width":0.,"nose_width":1.1}),
+        ] {
+            let mut bad = legacy.clone();
+            bad["values"] = values;
+            let mut bad: Card = serde_json::from_value(bad).unwrap();
+            assert!(bad.migrate(&pack).is_err());
+        }
+        let mut bad = legacy.clone();
+        bad["extra"] = json!(true);
+        assert!(serde_json::from_value::<Card>(bad).is_err());
+        let duplicate = serde_json::to_string(&legacy).unwrap().replace(
+            "\"nose_width\":-0.5",
+            "\"nose_width\":-0.5,\"nose_width\":0.5",
+        );
+        assert!(serde_json::from_str::<Card>(&duplicate).is_err());
+    }
+
+    #[test]
+    fn presets_overrides_locks_and_revisions_remain_atomic() {
+        let pack = Pack::load().unwrap();
+        let card = Card::new(
+            &pack,
+            "测试",
+            &json!({"values":{"height_cm":180.,"arm_length":0.4}}),
+        )
+        .unwrap();
+        let mut actor = Character {
+            measurements: measurements(&card.mesh(&pack).unwrap()),
+            card,
+            revision: 1,
+        };
+        let locked = actor
+            .edit(&pack, "c1", &json!({"values":{},"locked":["nose_width"]}))
+            .unwrap();
+        assert_eq!(locked["revision"], 2);
+        let before = actor.info("c1");
+        assert!(actor
+            .edit(
+                &pack,
+                "c1",
+                &json!({"values":{"shoulder_width":0.5,"nose_width":0.2},"locked":[]})
+            )
+            .is_err());
+        assert_eq!(before, actor.info("c1"));
+        assert!(actor
+            .edit(&pack, "c1", &json!({"values":{},"preset":"stone_face"}))
+            .is_err());
+        assert_eq!(before, actor.info("c1"));
+        actor
+            .edit(&pack, "c1", &json!({"values":{},"locked":[]}))
+            .unwrap();
+        let edited = actor
+            .edit(
+                &pack,
+                "c1",
+                &json!({"preset":"stone_face","values":{"nose_width":-0.25}}),
+            )
+            .unwrap();
+        assert_eq!(edited["revision"], 4);
+        assert_eq!(edited["values"]["height_cm"], 180.);
+        assert_eq!(edited["values"]["arm_length"], 0.4);
+        assert_eq!(edited["values"]["nose_width"], -0.25);
+        assert_eq!(
+            edited["values"]["jaw_width"],
+            params::preset("stone_face").unwrap()["jaw_width"]
+        );
+        assert!(edited["measurements"]["height_cm"].as_f64().is_some());
+        let noop = actor.edit(&pack, "c1", &json!({"values":{}})).unwrap();
+        assert_eq!(noop["revision"], 4);
+        actor
+            .edit(&pack, "c1", &json!({"values":{},"locked":["height_cm"]}))
+            .unwrap();
+        let before = actor.info("c1");
+        assert!(actor
+            .edit(&pack, "c1", &json!({"values":{"height_cm":180.}}))
+            .is_err());
+        assert_eq!(before, actor.info("c1"));
     }
 }

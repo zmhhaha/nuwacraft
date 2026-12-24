@@ -6,6 +6,10 @@
 
 ![三种肩宽及肩关节定位点的正面投影](shoulders.png)
 
+## v0.2 扩展
+
+固定提交和基础拓扑保持不变。[清单](makehuman-sources.json)新增 26 份明确标记 CC0 的形变文件，包括头部、双眼、下颌、鼻部深度、嘴宽、上臂与前臂、大腿与小腿。全部 33 个文件编译进程序并核对 SHA-256。[形变组合及限制](v0.2.md)中说明了面部隔离与身高约束。下文 7 个文件是 v0.1 的基准样本。
+
 ## 固定样本
 
 使用 MakeHuman 提交 [a8bc2d54ff0ac92e78ff71431b1023eda42bf482](https://github.com/makehumancommunity/makehuman/tree/a8bc2d54ff0ac92e78ff71431b1023eda42bf482/makehuman/data)，下列路径相对于 `makehuman/data/`。

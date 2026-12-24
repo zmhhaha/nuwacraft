@@ -6,9 +6,9 @@
 
 NuwaCraft 是一个可离线运行的 Rust 三维捏人工具。通过原生 [MCP](https://modelcontextprotocol.io/) 或命令行调整体型和面部参数，生成固定四视图，导出静态 GLB。程序内置人体资产，无需启动 Blender、Unity 或 Python。
 
-**v0.1.0** 提供一套中立人体和两个可独立调节的连续参数，分别是肩宽和鼻宽。MCP 支持角色卡保存与恢复。当前使用玉色素模，眼球、毛发、装扮、动作和 InkPose 对接仍在后续计划中。
+**v0.2.0** 提供 9 个面部参数、4 个身体参数、3 套人物预设和 3 套局部换脸预设。可以一边旋转三维人物一边调整五官和四肢，保存角色卡，或导出当前形体的 GLB。眼球、发型、服装和动作尚未实现。
 
-![肩宽和鼻宽在收窄、中立、加宽三档的实测渲染](docs/comparison.png)
+![同一体型下的青柳、丹枫、玄岩三组面部预设](docs/characters.png)
 
 ## 试用
 
@@ -16,12 +16,14 @@ NuwaCraft 是一个可离线运行的 Rust 三维捏人工具。通过原生 [MC
 
 ```powershell
 cargo build --release --locked
-./target/release/nuwacraft.exe render output/sample 0.5 -0.5
+./target/release/nuwacraft.exe render output/sample --preset willow height_cm=175
+./target/release/nuwacraft.exe render output/face --preset stone_face jaw_width=0.5
 ./target/release/nuwacraft.exe demo NuwaCraft.html
 ```
 
-- 打开 `output/sample/` 查看全身和头部的 `body.png`、`head.png`，以及以米为单位的 `model.glb`。参数顺序是肩宽、鼻宽，范围均为 −1 到 1。省略两项则使用中立值。重复渲染到同一目录会更新这三个文件。
-- 双击生成的 `NuwaCraft.html`，拖动滑块、切换全身与头部，点击单格放大。离线页内嵌 25 组实测预览，每个参数提供五档。向下滚动对照中立与当前状态。页面无需服务进程。
+- 双击生成的 `NuwaCraft.html` 进入离线工坊。左右拖动观察轮廓，切换面部与全身，按住对比中立形体。勾选「只换脸」后再选预设，可保持现有身体参数。页面内嵌真实网格，无需网络或服务进程。
+- `render` 输出全身和头部四视图 `body.png`、`head.png` 以及静态 `model.glb`。可用 `--preset` 或 `--values` 指定参数，也可继续使用旧版的 `render output/sample 0.5 -0.5`。重复输出会更新对应文件。
+- 身高范围为 145 到 192 厘米。其他参数范围为 −1 到 1，见[参数、预设与验收记录](docs/v0.2.md)。
 - Linux 和 macOS 构建后使用 `./target/release/nuwacraft`。本次验收平台为 Windows x64。
 
 ## 让 AI 捏人
@@ -45,9 +47,10 @@ args = ["mcp"]
 ```powershell
 cargo test --release --locked
 python tests/acceptance.py target/release/nuwacraft.exe
+node tests/studio.cjs target/release/nuwacraft.exe
 ```
 
-第二项是独立的 Python 标准库测试。详见[验收结果和限制](docs/acceptance.md)。
+第二项用 Python 标准库测试 MCP，第三项用 Node.js 20+ 对照浏览器和 Rust 的几何结果。详见 [v0.2 验收记录](docs/v0.2.md)。
 
 ## 设计文档
 
@@ -63,6 +66,6 @@ python tests/acceptance.py target/release/nuwacraft.exe
 
 ## 代码与资产许可
 
-NuwaCraft 自研代码采用 [Apache-2.0](LICENSE)。首批选用的 7 个 MakeHuman 数据文件沿用 [CC0-1.0](https://github.com/makehumancommunity/makehuman/blob/a8bc2d54ff0ac92e78ff71431b1023eda42bf482/LICENSE.ASSETS.md)，可修改、再分发和商用。仓库包含[原始数据](assets/)、[上游许可](assets/LICENSE.ASSETS.md)和[来源与校验值](docs/makehuman-sources.json)。
+NuwaCraft 自研代码采用 [Apache-2.0](LICENSE)。当前选用的 33 个 MakeHuman 数据文件沿用 [CC0-1.0](https://github.com/makehumancommunity/makehuman/blob/a8bc2d54ff0ac92e78ff71431b1023eda42bf482/LICENSE.ASSETS.md)，可修改、再分发和商用。仓库包含[原始数据](assets/)、[上游许可](assets/LICENSE.ASSETS.md)和[来源与校验值](docs/makehuman-sources.json)。
 
 新增的服装、发型、动作等资产需逐项核对授权。详见[许可边界](docs/assets.md#许可边界)。

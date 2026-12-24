@@ -1,4 +1,5 @@
 //! MCP tool declarations and validation share one source of truth.
+use nuwacraft::params;
 use serde_json::{json, Value};
 
 fn identifier() -> Value {
@@ -8,7 +9,18 @@ fn revision() -> Value {
     json!({"type":"integer","minimum":1,"maximum":9007199254740991u64})
 }
 fn values() -> Value {
-    json!({"type":"object","properties":{"shoulder_width":{"type":"number","minimum":-1,"maximum":1},"nose_width":{"type":"number","minimum":-1,"maximum":1}},"additionalProperties":false})
+    let mut properties = json!({});
+    for key in params::KEYS {
+        properties[key] = if key == "height_cm" {
+            json!({"type":"number","minimum":145,"maximum":192})
+        } else {
+            json!({"type":"number","minimum":-1,"maximum":1})
+        };
+    }
+    json!({"type":"object","properties":properties,"additionalProperties":false})
+}
+fn preset() -> Value {
+    json!({"type":"string","enum":params::PRESETS})
 }
 fn object(properties: Value, required: &[&str]) -> Value {
     json!({"type":"object","properties":properties,"required":required,"additionalProperties":false})
@@ -26,9 +38,9 @@ fn output(parameters: bool) -> Value {
 pub fn list() -> Value {
     let specs=[
         ("list_parameters","List the installed asset pack, parameter ranges, units and supported views.",object(json!({"pack_id":identifier()}),&[])),
-        ("create_character","Create an independent neutral character with optional absolute parameter values.",object(json!({"pack_id":identifier(),"name":{"type":"string","minLength":1,"maxLength":80},"values":values()}),&["pack_id","name"])),
+        ("create_character","Create an independent character from defaults or an optional preset, with partial absolute values overriding that preset.",object(json!({"pack_id":identifier(),"name":{"type":"string","minLength":1,"maxLength":80},"preset":preset(),"values":values()}),&["pack_id","name"])),
         ("get_character","Read the current character revision, parameters, locks and measurements.",object(json!({"character_id":identifier()}),&["character_id"])),
-        ("edit_character","Atomically update absolute parameter values and optionally replace the lock list at an expected revision.",object(json!({"character_id":identifier(),"if_revision":revision(),"values":values(),"locked":{"type":"array","items":{"type":"string","enum":["shoulder_width","nose_width"]},"uniqueItems":true,"maxItems":2}}),&["character_id","if_revision","values"])),
+        ("edit_character","Atomically apply an optional preset, override it with partial absolute values, and optionally replace locks at an expected revision. Unlock parameters in a separate edit before changing them.",object(json!({"character_id":identifier(),"if_revision":revision(),"preset":preset(),"values":values(),"locked":{"type":"array","items":{"type":"string","enum":params::KEYS},"uniqueItems":true,"maxItems":params::KEYS.len()}}),&["character_id","if_revision","values"])),
         ("preview_character","Render fixed body or head four-view PNG images of the requested current revision.",object(json!({"character_id":identifier(),"revision":revision(),"framing":{"type":"string","enum":["body","head"]}}),&["character_id","revision","framing"])),
         ("save_character","Save the requested current revision as a new persistent local character card.",object(json!({"character_id":identifier(),"revision":revision()}),&["character_id","revision"])),
         ("load_character","Create a new character instance from a persistent local card, starting at revision one.",object(json!({"card_id":identifier()}),&["card_id"])),
@@ -209,5 +221,46 @@ mod tests {
             &json!({"character_id":"c1","revision":1,"format":"obj"})
         )
         .is_err());
+    }
+
+    #[test]
+    fn all_v02_parameters_and_presets_share_the_declared_contract() {
+        for key in params::KEYS {
+            let bounds = if key == "height_cm" {
+                [145., 192.]
+            } else {
+                [-1., 1.]
+            };
+            for value in bounds {
+                let args = json!({"character_id":"c1","if_revision":1,"values":{key:value},"locked":[key]});
+                validate("edit_character", &args).unwrap();
+            }
+            for value in [bounds[0] - 0.001, bounds[1] + 0.001] {
+                assert!(validate(
+                    "edit_character",
+                    &json!({"character_id":"c1","if_revision":1,"values":{key:value}})
+                )
+                .is_err());
+            }
+        }
+        for id in params::PRESETS {
+            validate(
+                "create_character",
+                &json!({"pack_id":"mh-reference","name":"预设","preset":id}),
+            )
+            .unwrap();
+            validate(
+                "edit_character",
+                &json!({"character_id":"c1","if_revision":1,"values":{},"preset":id}),
+            )
+            .unwrap();
+        }
+        for args in [
+            json!({"character_id":"c1","if_revision":1,"values":{},"preset":"missing"}),
+            json!({"character_id":"c1","if_revision":1,"preset":"willow"}),
+            json!({"character_id":"c1","if_revision":1,"values":{},"locked":["height_cm","height_cm"]}),
+        ] {
+            assert!(validate("edit_character", &args).is_err());
+        }
     }
 }

@@ -44,7 +44,7 @@ fn smooth_preview(mesh: &Mesh, head: bool) -> Mesh {
         if head
             && [a, b, c]
                 .iter()
-                .all(|&i| mesh.positions[i as usize][1] < 1.28)
+                .all(|&i| mesh.positions[i as usize][1] < mesh.head_center_y - 0.27)
         {
             continue;
         }
@@ -79,7 +79,11 @@ pub fn png(mesh: &Mesh, framing: &str) -> Result<Vec<u8>, String> {
     let mesh = smooth_preview(mesh, head);
     // Baseline asset is meter-scaled, grounded, facing +Z. These are intentionally
     // constants: changing a shape parameter must remain visible at the same scale.
-    let (center_y, span) = if head { (1.525, 0.42) } else { (0.84, 1.92) };
+    let (center_y, span) = if head {
+        (mesh.head_center_y, 0.44)
+    } else {
+        (0.96, 2.10)
+    };
     let mut output = vec![0u8; TILE * TILE * 4 * 3];
     for (view, angle) in [
         0.0_f32,

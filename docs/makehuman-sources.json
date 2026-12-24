@@ -56,6 +56,214 @@
       "license": "CC0-1.0",
       "copyright": "(c) 2020 Data Collection AB, Joel Palmius, Jonas Hauquier",
       "original_copyright": "(c) 2014 Manuel Bastioni (transferred in 2016)"
+    },
+    {
+      "path": "makehuman/data/targets/head/head-scale-horiz-decr.target",
+      "url": "https://raw.githubusercontent.com/makehumancommunity/makehuman/a8bc2d54ff0ac92e78ff71431b1023eda42bf482/makehuman/data/targets/head/head-scale-horiz-decr.target",
+      "sha256": "cadb55b340cb94e96131860beb68b2e46204fccc7ee8f963f66cc9d22b03af0c",
+      "license": "CC0-1.0",
+      "copyright": "(c) 2020 Data Collection AB, Joel Palmius, Jonas Hauquier",
+      "original_copyright": "(c) 2014 Manuel Bastioni (transferred in 2016)"
+    },
+    {
+      "path": "makehuman/data/targets/head/head-scale-horiz-incr.target",
+      "url": "https://raw.githubusercontent.com/makehumancommunity/makehuman/a8bc2d54ff0ac92e78ff71431b1023eda42bf482/makehuman/data/targets/head/head-scale-horiz-incr.target",
+      "sha256": "31830f645c194c9451cb5f59cffb8e1d2a1c8fb215afb0c2ab36028b2c24570d",
+      "license": "CC0-1.0",
+      "copyright": "(c) 2020 Data Collection AB, Joel Palmius, Jonas Hauquier",
+      "original_copyright": "(c) 2014 Manuel Bastioni (transferred in 2016)"
+    },
+    {
+      "path": "makehuman/data/targets/head/head-fat-decr.target",
+      "url": "https://raw.githubusercontent.com/makehumancommunity/makehuman/a8bc2d54ff0ac92e78ff71431b1023eda42bf482/makehuman/data/targets/head/head-fat-decr.target",
+      "sha256": "00473b6069f9cf6c05a2f1fd0c0bae20bb4ec45e9552bb5695f1d1533f3cc119",
+      "license": "CC0-1.0",
+      "copyright": "(c) 2020 Data Collection AB, Joel Palmius, Jonas Hauquier",
+      "original_copyright": "(c) 2014 Manuel Bastioni (transferred in 2016)"
+    },
+    {
+      "path": "makehuman/data/targets/head/head-fat-incr.target",
+      "url": "https://raw.githubusercontent.com/makehumancommunity/makehuman/a8bc2d54ff0ac92e78ff71431b1023eda42bf482/makehuman/data/targets/head/head-fat-incr.target",
+      "sha256": "075d18cdfea9e781ae0152132bfea97ea9b901ffdece8d5e6866cb1744f10056",
+      "license": "CC0-1.0",
+      "copyright": "(c) 2020 Data Collection AB, Joel Palmius, Jonas Hauquier",
+      "original_copyright": "(c) 2014 Manuel Bastioni (transferred in 2016)"
+    },
+    {
+      "path": "makehuman/data/targets/chin/chin-width-decr.target",
+      "url": "https://raw.githubusercontent.com/makehumancommunity/makehuman/a8bc2d54ff0ac92e78ff71431b1023eda42bf482/makehuman/data/targets/chin/chin-width-decr.target",
+      "sha256": "ac081bd1652c203fc8973f20988a868a423a49f1fe6449cb974727fd46c26af1",
+      "license": "CC0-1.0",
+      "copyright": "(c) 2020 Data Collection AB, Joel Palmius, Jonas Hauquier",
+      "original_copyright": "(c) 2014 Manuel Bastioni (transferred in 2016)"
+    },
+    {
+      "path": "makehuman/data/targets/chin/chin-width-incr.target",
+      "url": "https://raw.githubusercontent.com/makehumancommunity/makehuman/a8bc2d54ff0ac92e78ff71431b1023eda42bf482/makehuman/data/targets/chin/chin-width-incr.target",
+      "sha256": "deef506bfe1883d9d4c38667332c9970785226566efbae4724fd3d60c02efcf4",
+      "license": "CC0-1.0",
+      "copyright": "(c) 2020 Data Collection AB, Joel Palmius, Jonas Hauquier",
+      "original_copyright": "(c) 2014 Manuel Bastioni (transferred in 2016)"
+    },
+    {
+      "path": "makehuman/data/targets/chin/chin-prominent-decr.target",
+      "url": "https://raw.githubusercontent.com/makehumancommunity/makehuman/a8bc2d54ff0ac92e78ff71431b1023eda42bf482/makehuman/data/targets/chin/chin-prominent-decr.target",
+      "sha256": "071afc623e6feb38afa5dde7abca83710c062bf1281e30a51fa42a6fbacfc00e",
+      "license": "CC0-1.0",
+      "copyright": "(c) 2020 Data Collection AB, Joel Palmius, Jonas Hauquier",
+      "original_copyright": "(c) 2014 Manuel Bastioni (transferred in 2016)"
+    },
+    {
+      "path": "makehuman/data/targets/chin/chin-prominent-incr.target",
+      "url": "https://raw.githubusercontent.com/makehumancommunity/makehuman/a8bc2d54ff0ac92e78ff71431b1023eda42bf482/makehuman/data/targets/chin/chin-prominent-incr.target",
+      "sha256": "d2493ca5f69aabeb8557d77a56c49cfcf2062ff90c0cad03073d87990d11448b",
+      "license": "CC0-1.0",
+      "copyright": "(c) 2020 Data Collection AB, Joel Palmius, Jonas Hauquier",
+      "original_copyright": "(c) 2014 Manuel Bastioni (transferred in 2016)"
+    },
+    {
+      "path": "makehuman/data/targets/nose/nose-scale-depth-decr.target",
+      "url": "https://raw.githubusercontent.com/makehumancommunity/makehuman/a8bc2d54ff0ac92e78ff71431b1023eda42bf482/makehuman/data/targets/nose/nose-scale-depth-decr.target",
+      "sha256": "b46c35046c9c451b7ffe77acc0573bd945d7c6acaefe43d8c21912d4ce1a6e4c",
+      "license": "CC0-1.0",
+      "copyright": "(c) 2020 Data Collection AB, Joel Palmius, Jonas Hauquier",
+      "original_copyright": "(c) 2014 Manuel Bastioni (transferred in 2016)"
+    },
+    {
+      "path": "makehuman/data/targets/nose/nose-scale-depth-incr.target",
+      "url": "https://raw.githubusercontent.com/makehumancommunity/makehuman/a8bc2d54ff0ac92e78ff71431b1023eda42bf482/makehuman/data/targets/nose/nose-scale-depth-incr.target",
+      "sha256": "6bb03c3065e048d6e9abbcfa58961bfbe1753a307be0d3de477cac6aeaf5f750",
+      "license": "CC0-1.0",
+      "copyright": "(c) 2020 Data Collection AB, Joel Palmius, Jonas Hauquier",
+      "original_copyright": "(c) 2014 Manuel Bastioni (transferred in 2016)"
+    },
+    {
+      "path": "makehuman/data/targets/mouth/mouth-scale-horiz-decr.target",
+      "url": "https://raw.githubusercontent.com/makehumancommunity/makehuman/a8bc2d54ff0ac92e78ff71431b1023eda42bf482/makehuman/data/targets/mouth/mouth-scale-horiz-decr.target",
+      "sha256": "07a9ef160755467a470bd0a1df035143d83ebddbc12e4612e69e93a64644405c",
+      "license": "CC0-1.0",
+      "copyright": "(c) 2020 Data Collection AB, Joel Palmius, Jonas Hauquier",
+      "original_copyright": "(c) 2014 Manuel Bastioni (transferred in 2016)"
+    },
+    {
+      "path": "makehuman/data/targets/mouth/mouth-scale-horiz-incr.target",
+      "url": "https://raw.githubusercontent.com/makehumancommunity/makehuman/a8bc2d54ff0ac92e78ff71431b1023eda42bf482/makehuman/data/targets/mouth/mouth-scale-horiz-incr.target",
+      "sha256": "ccfc39cca249883ebc46af6f2c96c4130df13a67ebce30a2550af17a48637770",
+      "license": "CC0-1.0",
+      "copyright": "(c) 2020 Data Collection AB, Joel Palmius, Jonas Hauquier",
+      "original_copyright": "(c) 2014 Manuel Bastioni (transferred in 2016)"
+    },
+    {
+      "path": "makehuman/data/targets/measure/measure-upperarm-length-decr.target",
+      "url": "https://raw.githubusercontent.com/makehumancommunity/makehuman/a8bc2d54ff0ac92e78ff71431b1023eda42bf482/makehuman/data/targets/measure/measure-upperarm-length-decr.target",
+      "sha256": "abe56f2b05ed531af994f50549730183bbc00b868ddc96aceb296ab997fbea44",
+      "license": "CC0-1.0",
+      "copyright": "(c) 2020 Data Collection AB, Joel Palmius, Jonas Hauquier",
+      "original_copyright": "(c) 2014 Manuel Bastioni (transferred in 2016)"
+    },
+    {
+      "path": "makehuman/data/targets/measure/measure-upperarm-length-incr.target",
+      "url": "https://raw.githubusercontent.com/makehumancommunity/makehuman/a8bc2d54ff0ac92e78ff71431b1023eda42bf482/makehuman/data/targets/measure/measure-upperarm-length-incr.target",
+      "sha256": "274fef021ec84e4f646e82aa1df39fe9cc781fc872f0159ee815a04f970248a9",
+      "license": "CC0-1.0",
+      "copyright": "(c) 2020 Data Collection AB, Joel Palmius, Jonas Hauquier",
+      "original_copyright": "(c) 2014 Manuel Bastioni (transferred in 2016)"
+    },
+    {
+      "path": "makehuman/data/targets/measure/measure-lowerarm-length-decr.target",
+      "url": "https://raw.githubusercontent.com/makehumancommunity/makehuman/a8bc2d54ff0ac92e78ff71431b1023eda42bf482/makehuman/data/targets/measure/measure-lowerarm-length-decr.target",
+      "sha256": "87287a1546234e55b7081192659a335af0ac0ff88bdebb732577352a088d87fa",
+      "license": "CC0-1.0",
+      "copyright": "(c) 2020 Data Collection AB, Joel Palmius, Jonas Hauquier",
+      "original_copyright": "(c) 2014 Manuel Bastioni (transferred in 2016)"
+    },
+    {
+      "path": "makehuman/data/targets/measure/measure-lowerarm-length-incr.target",
+      "url": "https://raw.githubusercontent.com/makehumancommunity/makehuman/a8bc2d54ff0ac92e78ff71431b1023eda42bf482/makehuman/data/targets/measure/measure-lowerarm-length-incr.target",
+      "sha256": "6a5c5d34fbc5051f75d6c3511911f7542da96b8ae9cdbcbccf346411a9bf1afb",
+      "license": "CC0-1.0",
+      "copyright": "(c) 2020 Data Collection AB, Joel Palmius, Jonas Hauquier",
+      "original_copyright": "(c) 2014 Manuel Bastioni (transferred in 2016)"
+    },
+    {
+      "path": "makehuman/data/targets/measure/measure-upperleg-height-decr.target",
+      "url": "https://raw.githubusercontent.com/makehumancommunity/makehuman/a8bc2d54ff0ac92e78ff71431b1023eda42bf482/makehuman/data/targets/measure/measure-upperleg-height-decr.target",
+      "sha256": "fb17a93a653d16b59c20c2e48eac01338e6025f5097484c5c55038213130aee5",
+      "license": "CC0-1.0",
+      "copyright": "(c) 2020 Data Collection AB, Joel Palmius, Jonas Hauquier",
+      "original_copyright": "(c) 2014 Manuel Bastioni (transferred in 2016)"
+    },
+    {
+      "path": "makehuman/data/targets/measure/measure-upperleg-height-incr.target",
+      "url": "https://raw.githubusercontent.com/makehumancommunity/makehuman/a8bc2d54ff0ac92e78ff71431b1023eda42bf482/makehuman/data/targets/measure/measure-upperleg-height-incr.target",
+      "sha256": "e532edd028160842297d4acf77ea961cb5a3016e29d6077bc35464ed6a4bd567",
+      "license": "CC0-1.0",
+      "copyright": "(c) 2020 Data Collection AB, Joel Palmius, Jonas Hauquier",
+      "original_copyright": "(c) 2014 Manuel Bastioni (transferred in 2016)"
+    },
+    {
+      "path": "makehuman/data/targets/measure/measure-lowerleg-height-decr.target",
+      "url": "https://raw.githubusercontent.com/makehumancommunity/makehuman/a8bc2d54ff0ac92e78ff71431b1023eda42bf482/makehuman/data/targets/measure/measure-lowerleg-height-decr.target",
+      "sha256": "267a461a42209dc1547fba016179646d38f9148fa177867e234b6018a404e98a",
+      "license": "CC0-1.0",
+      "copyright": "(c) 2020 Data Collection AB, Joel Palmius, Jonas Hauquier",
+      "original_copyright": "(c) 2014 Manuel Bastioni (transferred in 2016)"
+    },
+    {
+      "path": "makehuman/data/targets/measure/measure-lowerleg-height-incr.target",
+      "url": "https://raw.githubusercontent.com/makehumancommunity/makehuman/a8bc2d54ff0ac92e78ff71431b1023eda42bf482/makehuman/data/targets/measure/measure-lowerleg-height-incr.target",
+      "sha256": "b76887923140e6fbf91d3488f10faff33f9ad0269e614061592ba324e9384d7b",
+      "license": "CC0-1.0",
+      "copyright": "(c) 2020 Data Collection AB, Joel Palmius, Jonas Hauquier",
+      "original_copyright": "(c) 2014 Manuel Bastioni (transferred in 2016)"
+    },
+    {
+      "path": "makehuman/data/targets/eyes/l-eye-trans-in.target",
+      "url": "https://raw.githubusercontent.com/makehumancommunity/makehuman/a8bc2d54ff0ac92e78ff71431b1023eda42bf482/makehuman/data/targets/eyes/l-eye-trans-in.target",
+      "sha256": "a92495e3f6cda144b3c37cc07734ee2735934d263e8c20e4b5763b21650ce26b",
+      "license": "CC0-1.0",
+      "copyright": "(c) 2020 Data Collection AB, Joel Palmius, Jonas Hauquier",
+      "original_copyright": "(c) 2014 Manuel Bastioni (transferred in 2016)"
+    },
+    {
+      "path": "makehuman/data/targets/eyes/l-eye-trans-out.target",
+      "url": "https://raw.githubusercontent.com/makehumancommunity/makehuman/a8bc2d54ff0ac92e78ff71431b1023eda42bf482/makehuman/data/targets/eyes/l-eye-trans-out.target",
+      "sha256": "ca961a4637517aeb689fa351e9d36abb3c04108a2870b26220f3c8cda027bdee",
+      "license": "CC0-1.0",
+      "copyright": "(c) 2020 Data Collection AB, Joel Palmius, Jonas Hauquier",
+      "original_copyright": "(c) 2014 Manuel Bastioni (transferred in 2016)"
+    },
+    {
+      "path": "makehuman/data/targets/eyes/r-eye-trans-in.target",
+      "url": "https://raw.githubusercontent.com/makehumancommunity/makehuman/a8bc2d54ff0ac92e78ff71431b1023eda42bf482/makehuman/data/targets/eyes/r-eye-trans-in.target",
+      "sha256": "4c494f3503b219b07782ebf78132da81f2b5711232825cf261dcd1ca57add3d6",
+      "license": "CC0-1.0",
+      "copyright": "(c) 2020 Data Collection AB, Joel Palmius, Jonas Hauquier",
+      "original_copyright": "(c) 2014 Manuel Bastioni (transferred in 2016)"
+    },
+    {
+      "path": "makehuman/data/targets/eyes/r-eye-trans-out.target",
+      "url": "https://raw.githubusercontent.com/makehumancommunity/makehuman/a8bc2d54ff0ac92e78ff71431b1023eda42bf482/makehuman/data/targets/eyes/r-eye-trans-out.target",
+      "sha256": "02143e686611f18d36915ee70082234e37db3d38a791cb8e1a46c0c56c4be43c",
+      "license": "CC0-1.0",
+      "copyright": "(c) 2020 Data Collection AB, Joel Palmius, Jonas Hauquier",
+      "original_copyright": "(c) 2014 Manuel Bastioni (transferred in 2016)"
+    },
+    {
+      "path": "makehuman/data/targets/head/head-oval.target",
+      "url": "https://raw.githubusercontent.com/makehumancommunity/makehuman/a8bc2d54ff0ac92e78ff71431b1023eda42bf482/makehuman/data/targets/head/head-oval.target",
+      "sha256": "a17cd3a600588a344babe520fbd4d4edcb096db3328051fe692dfb997a1a678d",
+      "license": "CC0-1.0",
+      "copyright": "(c) 2020 Data Collection AB, Joel Palmius, Jonas Hauquier",
+      "original_copyright": "(c) 2014 Manuel Bastioni (transferred in 2016)"
+    },
+    {
+      "path": "makehuman/data/targets/head/head-square.target",
+      "url": "https://raw.githubusercontent.com/makehumancommunity/makehuman/a8bc2d54ff0ac92e78ff71431b1023eda42bf482/makehuman/data/targets/head/head-square.target",
+      "sha256": "001d0d135d964daf4ad99ba46a0f77c5bc2378f04e53c2b5a20242ab19cbf265",
+      "license": "CC0-1.0",
+      "copyright": "(c) 2020 Data Collection AB, Joel Palmius, Jonas Hauquier",
+      "original_copyright": "(c) 2014 Manuel Bastioni (transferred in 2016)"
     }
   ]
 }

@@ -1,0 +1,131 @@
+/* Offline orthographic clay renderer. All buffers stay local to their canvas. */
+const nuwaRasterCache = new WeakMap();
+
+function drawMesh(canvas, mesh, angle, head) {
+  const width = canvas.width | 0, height = canvas.height | 0;
+  if (width <= 0 || height <= 0) return;
+  const ctx = canvas.getContext('2d', { alpha: true });
+  if (!ctx) return;
+  const positions = mesh.positions, normals = mesh.normals, triangles = mesh.triangles;
+  const count = positions.length / 3, pixels = width * height;
+  let cache = nuwaRasterCache.get(canvas);
+  if (!cache || cache.width !== width || cache.height !== height || cache.count !== count) {
+    cache = {
+      width, height, count,
+      image: ctx.createImageData(width, height),
+      depth: new Float32Array(pixels),
+      surface: new Float32Array(pixels),
+      projected: new Float32Array(count * 6)
+    };
+    nuwaRasterCache.set(canvas, cache);
+  }
+  const depth = cache.depth, surface = cache.surface, projected = cache.projected;
+  const rgba = cache.image.data;
+  depth.fill(-Infinity);
+  rgba.fill(0);
+  const radians = angle * Math.PI / 180;
+  const cosine = Math.cos(radians), sine = Math.sin(radians);
+  const scale = mesh.scale || 1;
+  const bodyHeight = mesh.height || 1.66589;
+  // Camera dimensions are absolute world dimensions, never silhouette fitting.
+  const span = head ? 0.456 : 2.14;
+  const center = head ? bodyHeight - 0.14089 * scale : 0.96;
+  const zoom = height / span, cx = width * 0.5, cy = height * 0.5;
+  for (let i = 0, j = 0; i < positions.length; i += 3, j += 6) {
+    const x = positions[i], z = positions[i + 2] - 0.05 * scale;
+    projected[j] = cx + (cosine * x - sine * z) * zoom;
+    projected[j + 1] = cy - (positions[i + 1] - center) * zoom;
+    projected[j + 2] = sine * x + cosine * z;
+    projected[j + 3] = cosine * normals[i] - sine * normals[i + 2];
+    projected[j + 4] = normals[i + 1];
+    projected[j + 5] = sine * normals[i] + cosine * normals[i + 2];
+  }
+  for (let t = 0; t < triangles.length; t += 3) {
+    const a = triangles[t] * 6, b = triangles[t + 1] * 6, c = triangles[t + 2] * 6;
+    const ax = projected[a], ay = projected[a + 1];
+    const bx = projected[b], by = projected[b + 1];
+    const cx1 = projected[c], cy1 = projected[c + 1];
+    const signedArea = (bx - ax) * (cy1 - ay) - (by - ay) * (cx1 - ax);
+    if (Math.abs(signedArea) < 1e-7) continue;
+    const left = Math.max(0, Math.ceil(Math.min(ax, bx, cx1) - 0.5));
+    const right = Math.min(width - 1, Math.floor(Math.max(ax, bx, cx1) - 0.5));
+    const top = Math.max(0, Math.ceil(Math.min(ay, by, cy1) - 0.5));
+    const bottom = Math.min(height - 1, Math.floor(Math.max(ay, by, cy1) - 0.5));
+    if (left > right || top > bottom) continue;
+    const inv = 1 / signedArea;
+    const dxA = (by - cy1) * inv, dyA = (cx1 - bx) * inv;
+    const dxB = (cy1 - ay) * inv, dyB = (ax - cx1) * inv;
+    const az = projected[a + 2], bz = projected[b + 2], cz = projected[c + 2];
+    const anx = projected[a + 3], any = projected[a + 4], anz = projected[a + 5];
+    const bnx = projected[b + 3], bny = projected[b + 4], bnz = projected[b + 5];
+    const cnx = projected[c + 3], cny = projected[c + 4], cnz = projected[c + 5];
+    let rowA = ((bx - left - 0.5) * (cy1 - top - 0.5) - (by - top - 0.5) * (cx1 - left - 0.5)) * inv;
+    let rowB = ((cx1 - left - 0.5) * (ay - top - 0.5) - (cy1 - top - 0.5) * (ax - left - 0.5)) * inv;
+    for (let y = top; y <= bottom; y++, rowA += dyA, rowB += dyB) {
+      let wa = rowA, wb = rowB, pixel = y * width + left;
+      for (let x = left; x <= right; x++, pixel++, wa += dxA, wb += dxB) {
+        const wc = 1 - wa - wb;
+        if (wa < -1e-6 || wb < -1e-6 || wc < -1e-6) continue;
+        const z = wa * az + wb * bz + wc * cz;
+        if (z <= depth[pixel]) continue;
+        depth[pixel] = z;
+        let nx = wa * anx + wb * bnx + wc * cnx;
+        let ny = wa * any + wb * bny + wc * cny;
+        let nz = wa * anz + wb * bnz + wc * cnz;
+        const length = 1 / Math.sqrt(nx * nx + ny * ny + nz * nz || 1);
+        nx *= length; ny *= length; nz *= length;
+        // Broad, camera-relative softboxes; Phong-normal interpolation avoids faceting.
+        const key = Math.max(0, -0.48 * nx + 0.62 * ny + 0.62 * nz);
+        const fill = Math.max(0, 0.69 * nx + 0.12 * ny + 0.71 * nz);
+        const rim = Math.max(0, 0.32 * nx + 0.46 * ny - 0.83 * nz);
+        const hemi = 0.5 + 0.5 * ny;
+        let spec = Math.max(0, -0.27 * nx + 0.35 * ny + 0.897 * nz);
+        spec *= spec; spec *= spec; spec *= spec; spec *= spec;
+        const light = 0.23 + 0.55 * key + 0.14 * fill + 0.08 * hemi;
+        const warm = 17 * spec + 12 * rim;
+        const offset = pixel * 4;
+        // Lifted jade shadows and creamy warm highlights, deliberately matte rather than metallic.
+        rgba[offset] = 29 + 143 * light + warm;
+        rgba[offset + 1] = 61 + 139 * light + warm;
+        rgba[offset + 2] = 55 + 117 * light + warm * 0.72;
+        rgba[offset + 3] = 255;
+        surface[pixel] = nz;
+      }
+    }
+  }
+  // Small screen-space contact shading. Samples across an unrelated silhouette are ignored.
+  // A separate depth pass keeps the result independent of triangle ordering.
+  const radius = Math.max(2, Math.round(height / 160));
+  const horizontal = radius, vertical = radius * width;
+  const worldRadius = span / height * radius * 5;
+  for (let y = 1; y < height - 1; y++) {
+    let pixel = y * width + 1;
+    for (let x = 1; x < width - 1; x++, pixel++) {
+      const offset = pixel * 4;
+      if (rgba[offset + 3] === 0) continue;
+      const z = depth[pixel];
+      let occlusion = 0;
+      if (x > radius && x < width - radius && y > radius && y < height - radius) {
+        const d0 = depth[pixel - horizontal] - z;
+        const d1 = depth[pixel + horizontal] - z;
+        const d2 = depth[pixel - vertical] - z;
+        const d3 = depth[pixel + vertical] - z;
+        const bias = worldRadius * 0.09;
+        if (d0 > bias && d0 < worldRadius) occlusion += Math.min(1, d0 / worldRadius * 2);
+        if (d1 > bias && d1 < worldRadius) occlusion += Math.min(1, d1 / worldRadius * 2);
+        if (d2 > bias && d2 < worldRadius) occlusion += Math.min(1, d2 / worldRadius * 2);
+        if (d3 > bias && d3 < worldRadius) occlusion += Math.min(1, d3 / worldRadius * 2);
+      }
+      const shade = 1 - occlusion * 0.045 * Math.max(0.3, surface[pixel]);
+      rgba[offset] *= shade; rgba[offset + 1] *= shade; rgba[offset + 2] *= shade;
+      // Single-pixel coverage softening affects the silhouette only, never interior eye surfaces.
+      let outside = 0;
+      if (depth[pixel - 1] === -Infinity) outside++;
+      if (depth[pixel + 1] === -Infinity) outside++;
+      if (depth[pixel - width] === -Infinity) outside++;
+      if (depth[pixel + width] === -Infinity) outside++;
+      if (outside) rgba[offset + 3] = Math.max(64, 255 - outside * 48);
+    }
+  }
+  ctx.putImageData(cache.image, 0, 0);
+}

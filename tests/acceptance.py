@@ -1,4 +1,4 @@
-"""Offline black-box v0.1 acceptance: python tests/acceptance.py PATH_TO_BINARY."""
+"""Offline black-box acceptance: python tests/acceptance.py PATH_TO_BINARY."""
 import base64
 import json
 import pathlib
@@ -14,6 +14,34 @@ from urllib.request import url2pathname
 
 
 BINARY = pathlib.Path(sys.argv.pop(1)).resolve() if len(sys.argv) > 1 else None
+
+
+def glb_positions(data):
+    """Extract float POSITION accessors, preserving primitive and vertex order."""
+    if data[:4] != b"glTF" or struct.unpack_from("<I", data, 8)[0] != len(data):
+        raise AssertionError("Invalid GLB header")
+    chunks = {}
+    offset = 12
+    while offset < len(data):
+        size, kind = struct.unpack_from("<I4s", data, offset)
+        offset += 8
+        chunks[kind] = data[offset:offset + size]
+        offset += size
+    doc = json.loads(chunks[b"JSON"])
+    blob = chunks[b"BIN\x00"]
+    points = []
+    for mesh in doc["meshes"]:
+        for primitive in mesh["primitives"]:
+            accessor = doc["accessors"][primitive["attributes"]["POSITION"]]
+            assert accessor["componentType"] == 5126 and accessor["type"] == "VEC3"
+            view = doc["bufferViews"][accessor["bufferView"]]
+            assert view.get("buffer", 0) == 0
+            start = view.get("byteOffset", 0) + accessor.get("byteOffset", 0)
+            stride = view.get("byteStride", 12)
+            points.extend(struct.unpack_from("<3f", blob, start + i * stride)
+                          for i in range(accessor["count"]))
+    assert points, "GLB contains no positions"
+    return points
 
 
 class Client:
@@ -89,6 +117,125 @@ class Client:
 
 
 class Acceptance(unittest.TestCase):
+    def test_v02_presets_geometry_and_compatibility(self):
+        parameters = {"shoulder_width", "nose_width", "face_width", "face_shape", "cheeks",
+                      "eye_spacing", "jaw_width", "chin_depth", "nose_depth", "mouth_width",
+                      "arm_length", "leg_length", "height_cm"}
+        body_parameters = {"shoulder_width", "arm_length", "leg_length", "height_cm"}
+        with tempfile.TemporaryDirectory(prefix="nuwacraft-v02-") as tmp:
+            root = pathlib.Path(tmp).resolve()
+            client = Client(BINARY, root)
+            try:
+                def create(**kwargs):
+                    return client.ok("create_character", pack_id="mh-reference", name="v02 test", **kwargs)
+
+                def get(cid):
+                    return client.ok("get_character", character_id=cid)
+
+                def edit(cid, values, **kwargs):
+                    return client.ok("edit_character", character_id=cid,
+                                     if_revision=get(cid)["revision"], values=values, **kwargs)
+
+                def positions(cid):
+                    state = get(cid)
+                    exported = client.ok("export_character", character_id=cid, revision=state["revision"], format="glb")
+                    uri = urlsplit(exported["uri"])
+                    self.assertEqual(uri.scheme, "file")
+                    path = pathlib.Path(url2pathname(uri.path)).resolve()
+                    self.assertTrue(path.is_relative_to(root))
+                    return glb_positions(path.read_bytes())
+
+                neutral = create()
+                self.assertEqual(set(neutral["values"]), parameters)
+                self.assertAlmostEqual(neutral["values"]["height_cm"], 166.589, delta=0.001)
+                for key in parameters - {"height_cm"}:
+                    self.assertEqual(neutral["values"][key], 0, key)
+                self.assertAlmostEqual(neutral["measurements"]["height_cm"], 166.589, delta=0.01)
+
+                presets = {}
+                for name in ("willow", "ember", "stone"):
+                    state = create(preset=name)
+                    presets[name] = state
+                    self.assertEqual(set(state["values"]), parameters)
+                    overridden = create(preset=name, values={"nose_width": 0.123})
+                    self.assertAlmostEqual(overridden["values"]["nose_width"], 0.123)
+                    for key in parameters - {"nose_width"}:
+                        self.assertEqual(overridden["values"][key], state["values"][key], (name, key))
+                self.assertEqual(len({tuple(s["values"][k] for k in sorted(parameters))
+                                      for s in presets.values()}), 3)
+                self.assertEqual(len({tuple(positions(s["character_id"])) for s in presets.values()}), 3)
+
+                cid = neutral["character_id"]
+                edit(cid, {"shoulder_width": 0.2, "arm_length": 0.3, "leg_length": -0.3, "height_cm": 170})
+                for preset in ("willow_face", "ember_face", "stone_face"):
+                    before = get(cid)
+                    old_points = positions(cid)
+                    edit(cid, {}, preset=preset)
+                    after = get(cid)
+                    new_points = positions(cid)
+                    for key in body_parameters:
+                        self.assertEqual(after["values"][key], before["values"][key], (preset, key))
+                    self.assertEqual(len(old_points), len(new_points))
+                    low = min(p[1] for p in old_points)
+                    high = max(p[1] for p in old_points)
+                    cutoff = low + 0.7 * (high - low)
+                    below = [(a, b) for a, b in zip(old_points, new_points) if a[1] < cutoff]
+                    self.assertTrue(below)
+                    for a, b in below:
+                        for x, y in zip(a, b):
+                            self.assertAlmostEqual(x, y, delta=0.00001, msg=preset)
+
+                for leg in (-1, 0, 1):
+                    edit(cid, {"height_cm": 175, "leg_length": leg})
+                    state = get(cid)
+                    self.assertAlmostEqual(state["measurements"]["height_cm"], 175, delta=0.01)
+                    points = positions(cid)
+                    extent = max(p[1] for p in points) - min(p[1] for p in points)
+                    if leg == -1:
+                        first_extent = extent
+                    else:
+                        self.assertAlmostEqual(extent, first_extent, delta=0.0001)
+                before = get(cid)
+                for invalid in ({"height_cm": 144.99}, {"height_cm": 192.01}, {"arm_length": 1.01},
+                                {"face_shape": -1.01}):
+                    client.error("edit_character", character_id=cid, if_revision=before["revision"], values=invalid)
+                    self.assertEqual(get(cid), before)
+                client.error("edit_character", character_id=cid, if_revision=before["revision"], values={}, preset="unknown")
+                self.assertEqual(get(cid), before)
+
+                # Lock a parameter that the chosen preset would actually change.
+                changed_key = next(k for k in parameters if before["values"][k] != presets["stone"]["values"][k])
+                edit(cid, {}, locked=[changed_key])
+                locked = get(cid)
+                client.error("edit_character", character_id=cid, if_revision=locked["revision"], values={}, preset="stone")
+                self.assertEqual(get(cid), locked)
+                client.error("edit_character", character_id=cid, if_revision=locked["revision"],
+                             values={changed_key: presets["stone"]["values"][changed_key]}, locked=[])
+                self.assertEqual(get(cid), locked)
+
+                card_source = pathlib.Path(__file__).resolve().parent.parent / "docs" / "samples" / "card.json"
+                original = card_source.read_bytes()
+                card = json.loads(original)
+                cards = root / "cards"
+                cards.mkdir(exist_ok=True)
+                (cards / "legacy.json").write_bytes(original)
+                legacy = client.ok("load_character", card_id="legacy")
+                self.assertEqual(legacy["values"]["shoulder_width"], card["values"]["shoulder_width"])
+                self.assertEqual(legacy["values"]["nose_width"], card["values"]["nose_width"])
+                self.assertEqual(set(legacy["values"]), parameters)
+                same = create(values=card["values"])
+                self.assertEqual(positions(legacy["character_id"]), positions(same["character_id"]))
+                for key, value in (("schema_version", 999), ("evaluator_version", "999.0")):
+                    bad = dict(card, **{key: value})
+                    path = cards / ("bad-" + key + ".json")
+                    raw = json.dumps(bad).encode("utf-8")
+                    path.write_bytes(raw)
+                    client.error("load_character", card_id=path.stem)
+                    self.assertEqual(path.read_bytes(), raw)
+                self.assertEqual((cards / "legacy.json").read_bytes(), original)
+            finally:
+                client.close()
+
     def test_protocol_errors(self):
         with tempfile.TemporaryDirectory() as tmp:
             client = Client(BINARY, tmp)

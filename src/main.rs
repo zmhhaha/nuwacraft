@@ -2,44 +2,22 @@ mod protocol;
 mod session;
 mod tools;
 
-use base64::{engine::general_purpose::STANDARD, Engine};
-use nuwacraft::{geometry::Pack, glb, render};
-use serde_json::json;
+mod studio;
+use nuwacraft::{geometry::Pack, glb, params, render};
+
 use session::{measurements, Session};
 use std::{
     env, fs,
     path::{Path, PathBuf},
 };
 
-const USAGE: &str = "NuwaCraft 0.1.0
+const USAGE: &str = "NuwaCraft 0.2.0
   nuwacraft mcp [--data-dir DIR]                    Start the offline MCP server (default)
   nuwacraft render DIR [SHOULDER NOSE]              Write body.png, head.png, model.glb
-  nuwacraft demo FILE.html                          Build a standalone 25-preset viewer
-Parameters are absolute values in [-1, 1]. The default shape is 0 0.";
-
-fn demo(pack: &Pack, path: &Path) -> Result<(), String> {
-    let mut entries = Vec::new();
-    let steps = [-1., -0.5, 0., 0.5, 1.];
-    for shoulder in steps {
-        for nose in steps {
-            let mesh = pack.evaluate(shoulder, nose)?;
-            let uri = |name| {
-                render::png(&mesh, name)
-                    .map(|data| format!("data:image/png;base64,{}", STANDARD.encode(data)))
-            };
-            entries.push(
-                json!({"shoulder":shoulder,"nose":nose,"body":uri("body")?,"head":uri("head")?,
- "span":mesh.shoulder_joint_span,"probe":mesh.nose_probe_span}),
-            );
-        }
-        eprintln!("Rendered {} of 25 presets", entries.len());
-    }
-    let html = include_str!("demo.html").replace(
-        "__NUWA_FRAMES__",
-        &serde_json::Value::Array(entries).to_string(),
-    );
-    fs::write(path, html).map_err(|e| e.to_string())
-}
+  nuwacraft demo FILE.html                          Build the offline character studio
+  nuwacraft render DIR --preset willow [key=value ...]
+  nuwacraft render DIR --values height_cm=175 jaw_width=0.4
+Use willow, ember, stone or their _face variants. Height uses 145..192 cm; other values use -1..1.";
 
 fn data_dir() -> PathBuf {
     env::var_os("NUWACRAFT_HOME")
@@ -69,15 +47,35 @@ fn run() -> Result<(), String> {
             let dir = args.get(2).map(PathBuf::from).unwrap_or_else(data_dir);
             protocol::run(Session::new(Pack::load()?, dir)?).map_err(|e| e.to_string())
         }
-        ["demo", file] => demo(&Pack::load()?, Path::new(file)),
-        ["render", folder] | ["render", folder, _, _] => {
-            let number = |i: usize| {
-                args.get(i)
-                    .unwrap_or(&"0")
-                    .parse::<f64>()
-                    .map_err(|_| USAGE.to_string())
+        ["demo", file] => studio::generate(&Pack::load()?, Path::new(file)),
+        ["render", folder, tail @ ..] => {
+            let mut values = params::defaults();
+            let overrides = match tail {
+                ["--preset", id, rest @ ..] => {
+                    values
+                        .extend(params::preset(id).ok_or_else(|| format!("Unknown preset {id}"))?);
+                    rest
+                }
+                ["--values", rest @ ..] => rest,
+                [s, n] => {
+                    for (k, x) in [("shoulder_width", s), ("nose_width", n)] {
+                        values.insert(k.to_owned(), x.parse().map_err(|_| USAGE.to_owned())?);
+                    }
+                    &[][..]
+                }
+                [] => &[][..],
+                _ => return Err(USAGE.into()),
             };
-            let mesh = Pack::load()?.evaluate(number(2)?, number(3)?)?;
+            for arg in overrides {
+                let (key, value) = arg.split_once('=').ok_or(USAGE)?;
+                values.insert(
+                    key.to_owned(),
+                    value
+                        .parse()
+                        .map_err(|_| format!("Invalid value for {key}"))?,
+                );
+            }
+            let mesh = Pack::load()?.shape(&values)?;
             let folder = Path::new(folder);
             fs::create_dir_all(folder).map_err(|e| e.to_string())?;
             for framing in ["body", "head"] {
