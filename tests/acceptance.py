@@ -14,6 +14,26 @@ from urllib.request import url2pathname
 
 
 BINARY = pathlib.Path(sys.argv.pop(1)).resolve() if len(sys.argv) > 1 else None
+QA_DIR = pathlib.Path(__file__).resolve().parent.parent / "output" / "qa022"
+QA_DIR.mkdir(parents=True, exist_ok=True)
+tempfile.tempdir = str(QA_DIR)
+OLD_KEYS = "face_shape face_width cheeks eye_spacing jaw_width chin_depth nose_width nose_depth mouth_width height_cm shoulder_width arm_length leg_length eye_size eye_y eye_opening eye_inner eye_outer eyelid_height eyelid_curve eye_bag eye_bag_height brow_height brow_depth brow_angle temple forehead_depth cheekbones cheek_volume cheek_height chin_height chin_cleft jaw_depth nose_tip_angle nose_tip_width nose_flare nostril_width nostril_angle nose_bridge nose_height nose_length mouth_y mouth_depth lip_upper lip_lower mouth_corners cupid_bow cupid_width philtrum ear_size".split()
+NEW_KEYS = "gaze_x gaze_y iris_size iris_hue brow_thickness lash_length skin_tone skin_warmth lip_tint".split()
+PACK_DIGEST = "cc06e51f227b2d5dd06f66806dcbf3314bfd49536348849e3c3f3b4b80124a02"
+
+
+def glb_accessors(data):
+    size = struct.unpack_from("<I", data, 12)[0]
+    doc = json.loads(data[20:20 + size])
+    blob = data[28 + size:]
+    def read(index):
+        a = doc["accessors"][index]
+        v = doc["bufferViews"][a["bufferView"]]
+        assert a["componentType"] == 5126 and a["type"] == "VEC3"
+        start = v.get("byteOffset", 0) + a.get("byteOffset", 0)
+        stride = v.get("byteStride", 12)
+        return [struct.unpack_from("<3f", blob, start + i * stride) for i in range(a["count"])]
+    return doc, read
 
 
 def glb_positions(data):
@@ -126,8 +146,9 @@ class Acceptance(unittest.TestCase):
             "mouth": {"mouth_width", "mouth_y", "mouth_depth", "lip_upper", "lip_lower", "mouth_corners", "cupid_bow", "cupid_width", "philtrum"},
             "body": {"shoulder_width", "arm_length", "leg_length", "height_cm"},
         }
-        all_keys = set().union(*groups.values())
-        self.assertEqual(len(all_keys), 50)
+        old_keys = set().union(*groups.values())
+        self.assertEqual(len(old_keys), 50)
+        all_keys = old_keys | set(NEW_KEYS)
         with tempfile.TemporaryDirectory(prefix="nuwacraft-v021-") as tmp:
             root = pathlib.Path(tmp).resolve()
             client = Client(BINARY, root)
@@ -135,6 +156,15 @@ class Acceptance(unittest.TestCase):
                 listing = client.ok("list_parameters", pack_id="mh-reference")
                 all_params = {p["name"]: p for p in listing["parameters"]}
                 self.assertEqual(set(all_params), all_keys)
+                self.assertEqual([p["name"] for p in listing["parameters"]], OLD_KEYS + NEW_KEYS)
+                self.assertEqual(listing["digest"], PACK_DIGEST)
+                for key in NEW_KEYS:
+                    p = all_params[key]
+                    self.assertEqual((p["min"], p["max"], p["default"]), (-1, 1, 0), key)
+                    self.assertEqual(p["group"], "look" if key in NEW_KEYS[:6] else "skin")
+                for group, keys in (("look", NEW_KEYS[:6]), ("skin", NEW_KEYS[6:])):
+                    result = client.ok("list_parameters", pack_id="mh-reference", group=group)
+                    self.assertEqual([p["name"] for p in result["parameters"]], keys)
                 for group, expected in groups.items():
                     result = client.ok("list_parameters", pack_id="mh-reference", group=group)
                     self.assertEqual({p["name"] for p in result["parameters"]}, expected, group)
@@ -182,8 +212,9 @@ class Acceptance(unittest.TestCase):
                 saved = client.ok("save_character", character_id=cid, revision=get()["revision"])
                 cards = root / "cards"
                 card = json.loads((cards / (saved["card_id"] + ".json")).read_bytes())
-                self.assertEqual(card["schema_version"], 3)
-                self.assertEqual(card["evaluator_version"], "0.2.1")
+                self.assertEqual(card["schema_version"], 4)
+                self.assertEqual(card["evaluator_version"], "0.2.2")
+                self.assertEqual(card["asset_pack"]["digest"], PACK_DIGEST)
                 self.assertEqual(set(card["values"]), all_keys)
                 source = pathlib.Path(__file__).resolve().parent.parent / "docs" / "samples" / "card.json"
                 legacy01 = json.loads(source.read_bytes())
@@ -193,7 +224,10 @@ class Acceptance(unittest.TestCase):
                 legacy02 = {"schema_version": 2, "evaluator_version": "0.2", "name": "v02 migration",
                             "asset_pack": {"id": "mh-reference", "digest": "5ebc57cabe3fbade4a6fdfa581b3b55dab287ce51ebe4e208a1d414f2c1fb797"},
                             "values": legacy02_values, "locked": ["face_width"]}
-                for label, old in (("v01", legacy01), ("v02", legacy02)):
+                legacy03 = dict(card, schema_version=3, evaluator_version="0.2.1",
+                                values={k: card["values"][k] for k in OLD_KEYS}, locked=["face_width"])
+                legacy03["values"].update(face_width=0.4, brow_angle=-0.3)
+                for label, old in (("v01", legacy01), ("v02", legacy02), ("v021", legacy03)):
                     path = cards / (label + ".json")
                     raw = json.dumps(old, ensure_ascii=False).encode("utf-8")
                     path.write_bytes(raw)
@@ -210,6 +244,92 @@ class Acceptance(unittest.TestCase):
                     equivalent = client.ok("create_character", pack_id="mh-reference", name="migration comparison", values=old["values"])
                     cid = equivalent["character_id"]
                     self.assertEqual(positions(), migrated_geometry, label)
+            finally:
+                client.close()
+
+    def test_v022_glb_controls(self):
+        with tempfile.TemporaryDirectory(prefix="nuwacraft-v022-") as tmp:
+            root = pathlib.Path(tmp).resolve()
+            client = Client(BINARY, root)
+            try:
+                state = client.ok("create_character", pack_id="mh-reference", name="v022 controls")
+                cid = state["character_id"]
+                def export():
+                    state = client.ok("get_character", character_id=cid)
+                    result = client.ok("export_character", character_id=cid, revision=state["revision"], format="glb")
+                    uri = urlsplit(result["uri"])
+                    self.assertEqual(uri.scheme, "file")
+                    path = pathlib.Path(url2pathname(uri.path)).resolve()
+                    self.assertTrue(path.is_relative_to(root))
+                    return glb_accessors(path.read_bytes())
+                for key in NEW_KEYS:
+                    samples = []
+                    for value in (-1, 1):
+                        state = client.ok("get_character", character_id=cid)
+                        client.ok("edit_character", character_id=cid, if_revision=state["revision"], values={key: value})
+                        doc, read = export()
+                        primitives = doc["meshes"][0]["primitives"]
+                        self.assertEqual(len(primitives), 2)
+                        self.assertEqual(primitives[0]["attributes"], {"POSITION": 0, "NORMAL": 1, "COLOR_0": 7})
+                        self.assertEqual(primitives[0]["indices"], 2)
+                        self.assertEqual(primitives[1]["attributes"], {"POSITION": 3, "NORMAL": 4, "COLOR_0": 5})
+                        self.assertEqual(primitives[1]["indices"], 6)
+                        samples.append([read(i) for i in (0, 3, 4, 5, 7)])
+                    low, high = samples
+                    self.assertEqual(low[0], high[0], key + " must not move body vertices")
+                    affected = 1 if key in ("gaze_x", "gaze_y", "iris_size", "brow_thickness", "lash_length") else (3 if key == "iris_hue" else 4)
+                    self.assertNotEqual(low[affected], high[affected], key)
+                    state = client.ok("get_character", character_id=cid)
+                    client.ok("edit_character", character_id=cid, if_revision=state["revision"], values={key: 0})
+            finally:
+                client.close()
+
+    def test_v022_gaze_and_pupil_shape(self):
+        with tempfile.TemporaryDirectory(prefix="nuwacraft-gaze-") as tmp:
+            root = pathlib.Path(tmp).resolve()
+            client = Client(BINARY, root)
+            try:
+                state = client.ok("create_character", pack_id="mh-reference", name="gaze checks")
+                cid = state["character_id"]
+                def pupils(values):
+                    state = client.ok("get_character", character_id=cid)
+                    client.ok("edit_character", character_id=cid, if_revision=state["revision"], values=values)
+                    state = client.ok("get_character", character_id=cid)
+                    result = client.ok("export_character", character_id=cid, revision=state["revision"], format="glb")
+                    path = pathlib.Path(url2pathname(urlsplit(result["uri"]).path)).resolve()
+                    self.assertTrue(path.is_relative_to(root))
+                    _, read = glb_accessors(path.read_bytes())
+                    positions, colors = read(3), read(5)
+                    # The uniformly dark pupil identifies the inner polar disc,
+                    # independently of the number of triangles or brow hairs.
+                    color = tuple(c ** 2.2 for c in (0.012, 0.019, 0.021))
+                    groups = [[], []]
+                    for p, c in zip(positions, colors):
+                        if max(abs(a-b) for a, b in zip(c, color)) < 1e-8:
+                            groups[p[0] > 0].append(p)
+                    result = []
+                    for points in groups:
+                        self.assertGreater(len(points), 10, "pupil vertices not found")
+                        bounds = [(min(p[i] for p in points), max(p[i] for p in points)) for i in (0, 1)]
+                        center = tuple((lo + hi) / 2 for lo, hi in bounds)
+                        diameter = tuple(hi - lo for lo, hi in bounds)
+                        self.assertGreater(min(diameter), 0.001)
+                        self.assertAlmostEqual(diameter[0] / diameter[1], 1, delta=0.03)
+                        result.append((center, diameter))
+                    return result
+                base = {"gaze_x": 0, "gaze_y": 0, "eye_opening": 0}
+                xneg = pupils(dict(base, gaze_x=-1))
+                xpos = pupils(dict(base, gaze_x=1))
+                yneg = pupils(dict(base, gaze_y=-1))
+                ypos = pupils(dict(base, gaze_y=1))
+                for i in range(2):
+                    self.assertGreater(xpos[i][0][0] - xneg[i][0][0], 0.001)
+                    self.assertGreater(ypos[i][0][1] - yneg[i][0][1], 0.001)
+                openings = [pupils(dict(base, eye_opening=v)) for v in (-1, 0, 1)]
+                for i in range(2):
+                    for axis in range(2):
+                        diameters = [sample[i][1][axis] for sample in openings]
+                        self.assertLess(max(diameters) / min(diameters), 1.03, (i, axis, diameters))
             finally:
                 client.close()
 

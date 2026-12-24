@@ -24,7 +24,7 @@ pub const PRESETS: [&str; 6] = [
     "ember_face",
     "stone_face",
 ];
-pub const KEYS: [&str; 50] = [
+pub const V021_KEYS: [&str; 50] = [
     "face_shape",
     "face_width",
     "cheeks",
@@ -76,7 +76,33 @@ pub const KEYS: [&str; 50] = [
     "philtrum",
     "ear_size",
 ];
-const LABELS: [&str; 50] = [
+pub const LOOK_KEYS: [&str; 9] = [
+    "gaze_x",
+    "gaze_y",
+    "iris_size",
+    "iris_hue",
+    "brow_thickness",
+    "lash_length",
+    "skin_tone",
+    "skin_warmth",
+    "lip_tint",
+];
+/// Preserve the released v0.2.1 order; appearance controls are append-only.
+pub const KEYS: [&str; 59] = {
+    let mut keys = [""; 59];
+    let mut i = 0;
+    while i < V021_KEYS.len() {
+        keys[i] = V021_KEYS[i];
+        i += 1;
+    }
+    let mut j = 0;
+    while j < LOOK_KEYS.len() {
+        keys[i + j] = LOOK_KEYS[j];
+        j += 1;
+    }
+    keys
+};
+const LABELS: [&str; 59] = [
     "脸型",
     "面宽",
     "脸颊饱满度",
@@ -127,18 +153,42 @@ const LABELS: [&str; 50] = [
     "唇峰宽度",
     "人中深度",
     "耳朵大小",
+    "视线左右",
+    "视线上下",
+    "虹膜大小",
+    "虹膜色",
+    "眉毛粗细",
+    "睫毛长度",
+    "肤色深浅",
+    "肤色冷暖",
+    "唇色浓度",
 ];
-const GROUPS: [&str; 50] = [
+const GROUPS: [&str; 59] = [
     "face", "face", "face", "eyes", "face", "face", "nose", "nose", "mouth", "body", "body",
     "body", "body", "eyes", "eyes", "eyes", "eyes", "eyes", "eyes", "eyes", "eyes", "eyes", "brow",
     "brow", "brow", "brow", "brow", "face", "face", "face", "face", "face", "face", "nose", "nose",
     "nose", "nose", "nose", "nose", "nose", "nose", "mouth", "mouth", "mouth", "mouth", "mouth",
-    "mouth", "mouth", "mouth", "face",
+    "mouth", "mouth", "mouth", "face", "look", "look", "look", "look", "look", "look", "skin",
+    "skin", "skin",
 ];
 pub fn defaults() -> BTreeMap<String, f64> {
     KEYS.iter()
         .map(|&k| (k.into(), if k == "height_cm" { 166.589 } else { 0. }))
         .collect()
+}
+pub fn description(key: &str) -> Option<&'static str> {
+    Some(match key {
+        "gaze_x" => "视线左右：负值向屏幕左，正值向屏幕右；0 为回中。",
+        "gaze_y" => "视线上下：负值向下，正值向上；0 为回中。",
+        "iris_size" => "虹膜大小：负值较小，正值较大。",
+        "iris_hue" => "虹膜色：从 -1 的深棕过渡至 +1 的青蓝。",
+        "brow_thickness" => "眉毛粗细：负值纤细，正值浓厚。",
+        "lash_length" => "睫毛长度：负值较短，正值较长。",
+        "skin_tone" => "肤色深浅：负值较浅，正值更深。",
+        "skin_warmth" => "肤色冷暖：负值偏冷，正值偏暖。",
+        "lip_tint" => "唇色浓度：负值较淡，正值较浓。",
+        _ => return None,
+    })
 }
 pub fn preset(id: &str) -> Option<BTreeMap<String, f64>> {
     let i = PRESETS.iter().position(|v| *v == id)?;
@@ -168,6 +218,15 @@ pub fn preset(id: &str) -> Option<BTreeMap<String, f64>> {
             ("nose_flare", -0.39),
             ("lip_upper", -0.19),
             ("mouth_corners", 0.24),
+            ("gaze_x", 0.08),
+            ("gaze_y", 0.03),
+            ("iris_size", 0.08),
+            ("iris_hue", -0.35),
+            ("brow_thickness", -0.12),
+            ("lash_length", 0.18),
+            ("skin_tone", -0.18),
+            ("skin_warmth", -0.08),
+            ("lip_tint", 0.12),
         ],
         1 => &[
             ("eye_size", 0.62),
@@ -183,6 +242,15 @@ pub fn preset(id: &str) -> Option<BTreeMap<String, f64>> {
             ("lip_upper", 0.46),
             ("mouth_corners", 0.38),
             ("cupid_bow", 0.2),
+            ("gaze_x", -0.12),
+            ("gaze_y", 0.06),
+            ("iris_size", 0.16),
+            ("iris_hue", -0.72),
+            ("brow_thickness", 0.02),
+            ("lash_length", 0.28),
+            ("skin_tone", 0.12),
+            ("skin_warmth", 0.35),
+            ("lip_tint", 0.24),
         ],
         _ => &[
             ("eye_size", -0.28),
@@ -197,6 +265,15 @@ pub fn preset(id: &str) -> Option<BTreeMap<String, f64>> {
             ("nose_flare", 0.46),
             ("lip_lower", -0.12),
             ("mouth_corners", -0.23),
+            ("gaze_x", 0.0),
+            ("gaze_y", -0.06),
+            ("iris_size", -0.12),
+            ("iris_hue", 0.26),
+            ("brow_thickness", 0.35),
+            ("lash_length", -0.24),
+            ("skin_tone", 0.36),
+            ("skin_warmth", 0.10),
+            ("lip_tint", -0.16),
         ],
     };
     let mut values = defaults();
@@ -220,8 +297,46 @@ pub fn catalog() -> Value {
     let parameters:Vec<_>=KEYS.iter().enumerate().map(|(i,&k)|{
  let height=k=="height_cm";
  let area=if GROUPS[i]=="body"{"body"}else{"head"};
- json!({"name":k,"label":LABELS[i],"min":if height{145.0}else{-1.0},"max":if height{192.0}else{1.0},"unit":if height{"cm"}else{"unitless"},"default":base[k],"group":GROUPS[i],"region":area,"framing":area})
+ let mut parameter=json!({"name":k,"label":LABELS[i],"min":if height{145.0}else{-1.0},"max":if height{192.0}else{1.0},"unit":if height{"cm"}else{"unitless"},"default":base[k],"group":GROUPS[i],"region":area,"framing":area});
+ if let Some(description)=description(k){parameter["description"]=json!(description);}
+ parameter
  }).collect();
     let presets:Vec<_>=PRESETS.iter().enumerate().map(|(i,&id)|json!({"id":id,"label":(["青柳","丹枫","玄岩"][i%3]),"scope":if i<3{"full"}else{"face"},"values":preset(id).unwrap()})).collect();
     json!({"parameters":parameters,"presets":presets})
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn appearance_parameters_append_to_v021_and_presets_include_them() {
+        assert_eq!(&KEYS[..50], &V021_KEYS);
+        assert_eq!(&KEYS[50..], &LOOK_KEYS);
+        let catalog = catalog();
+        let parameters = catalog["parameters"].as_array().unwrap();
+        for (i, key) in LOOK_KEYS.into_iter().enumerate() {
+            let parameter = &parameters[50 + i];
+            assert_eq!(parameter["name"], key);
+            assert_eq!(parameter["group"], if i < 6 { "look" } else { "skin" });
+            assert_eq!(parameter["min"], -1.);
+            assert_eq!(parameter["max"], 1.);
+            assert_eq!(parameter["default"], 0.);
+            assert_eq!(parameter["region"], "head");
+        }
+        let mut appearances = Vec::new();
+        for id in PRESETS.into_iter().take(3) {
+            let full = preset(id).unwrap();
+            let face = preset(&format!("{id}_face")).unwrap();
+            assert_eq!(full.len(), 59);
+            assert_eq!(face.len(), 55);
+            let appearance: Vec<_> = LOOK_KEYS.iter().map(|k| full[*k]).collect();
+            assert!(appearance.iter().all(|v| (-1.0..=1.0).contains(v)));
+            assert!(!appearances.contains(&appearance));
+            for key in LOOK_KEYS {
+                assert_eq!(full[key], face[key]);
+            }
+            appearances.push(appearance);
+        }
+    }
 }

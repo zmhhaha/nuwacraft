@@ -3,7 +3,8 @@ const {parameters,presets}=data.catalog, model=makeStudio(data);
 const base=Object.fromEntries(parameters.map(p=>[p.name,p.default]));
 const canvas=$('sculpt'),neutralMesh=model.shape(base);
 let values={...presets[0].values},name=presets[0].label,locked=[],mesh=model.shape(values);
-let section='eyes',detail=false,head=true,angle=18,comparing=false,drag=null,queue=0,timer;
+let section='look',detail=false,head=true,angle=12,comparing=false,drag=null,queue=0,timer;
+const ends={gaze_x:['屏幕左','屏幕右'],gaze_y:['向下','向上'],iris_size:['小','大'],iris_hue:['深棕','青蓝'],brow_thickness:['纤细','浓厚'],lash_length:['短','长'],skin_tone:['浅','深'],skin_warmth:['冷','暖'],lip_tint:['淡','浓']};
 function status(text){
   clearTimeout(timer);$('status').textContent=text;$('status').hidden=false;
   timer=setTimeout(()=>$('status').hidden=true,3400);
@@ -23,6 +24,7 @@ function draw(){
 function requestDraw(){if(!queue)queue=requestAnimationFrame(draw)}
 function update(){
   mesh=model.shape(values);
+  syncGaze();
   $('title').textContent=name;
   $('feet').hidden=head;
   for(const b of $('presets').children){
@@ -32,9 +34,42 @@ function update(){
   requestDraw();
 }
 function visible(){return parameters.filter(p=>p.group===section)}
+function syncGaze(){
+  const dot=$('gazeDot');
+  if(!dot)return;
+  dot.style.left=(50+values.gaze_x*43)+'%';dot.style.top=(50-values.gaze_y*43)+'%';
+  $('gazeReadout').textContent='左右 '+values.gaze_x.toFixed(2)+' / 上下 '+values.gaze_y.toFixed(2);
+  for(const k of ['gaze_x','gaze_y']){
+    const slider=$(k);if(!slider)continue;
+    slider.value=values[k];
+    slider.previousElementSibling.querySelector('output').textContent=(slider.disabled?'已锁定　':'')+values[k].toFixed(2);
+  }
+}
+function gazeControl(){
+  const panel=document.createElement('div');panel.className='gaze-control';
+  panel.innerHTML='<div class="row"><strong>视线方向</strong><button id="gazeCenter" type="button">回中</button></div><div id="gazePad" tabindex="0" role="application" aria-label="视线二维控制器，拖动或点击设置视线；方向键微调，Home 回中" aria-describedby="gazeReadout"><span class="gaze-axis horizontal"></span><span class="gaze-axis vertical"></span><span class="gaze-label up">上</span><span class="gaze-label right">右</span><span class="gaze-label down">下</span><span class="gaze-label left">左</span><span id="gazeDot"></span></div><p id="gazeReadout"></p><p class="gaze-hint">点选或拖动，方向与屏幕一致</p>';
+  const pad=panel.querySelector('#gazePad');
+  const set=(x,y)=>{
+    if(!locked.includes('gaze_x'))values.gaze_x=Math.round(Math.max(-1,Math.min(1,x))*100)/100;
+    if(!locked.includes('gaze_y'))values.gaze_y=Math.round(Math.max(-1,Math.min(1,y))*100)/100;
+    update();
+  };
+  const point=e=>{const b=pad.getBoundingClientRect();set((e.clientX-b.left-b.width/2)/(b.width*.43),(b.top+b.height/2-e.clientY)/(b.height*.43))};
+  pad.onpointerdown=e=>{e.preventDefault();pad.focus();pad.setPointerCapture(e.pointerId);point(e)};
+  pad.onpointermove=e=>{if(pad.hasPointerCapture(e.pointerId))point(e)};
+  pad.onpointerup=e=>{if(pad.hasPointerCapture(e.pointerId))pad.releasePointerCapture(e.pointerId)};
+  pad.onkeydown=e=>{
+    if(!['ArrowLeft','ArrowRight','ArrowUp','ArrowDown','Home'].includes(e.key))return;
+    e.preventDefault();const step=e.shiftKey ? .1 : .02;
+    set(e.key==='Home'?0:values.gaze_x+(e.key==='ArrowRight'?step:e.key==='ArrowLeft'?-step:0),e.key==='Home'?0:values.gaze_y+(e.key==='ArrowUp'?step:e.key==='ArrowDown'?-step:0));
+  };
+  const center=panel.querySelector('#gazeCenter');center.disabled=locked.includes('gaze_x')&&locked.includes('gaze_y');center.onclick=()=>set(0,0);
+  return panel;
+}
 function controls(){
   for(const b of document.querySelectorAll('[data-section]'))b.setAttribute('aria-pressed',b.dataset.section===section);
   const group=$('controls');group.replaceChildren();
+  if(section==='look')group.append(gazeControl());
   for(const p of visible()){
     const k=p.name,field=document.createElement('div'),cm=k==='height_cm';
     field.className='field';
@@ -46,7 +81,9 @@ function controls(){
     const show=()=>field.querySelector('output').textContent=(slider.disabled?'已锁定　':'')+(cm?values[k].toFixed(1)+' cm':values[k].toFixed(2));
     slider.oninput=()=>{values[k]=+slider.value;show();update()};
     slider.ondblclick=()=>{if(!slider.disabled){values[k]=p.default;slider.value=p.default;show();update()}};
-    field.append(slider);show();group.append(field);
+    field.append(slider);
+    if(ends[k]){const labels=document.createElement('div');labels.className='range-ends';labels.innerHTML='<span>'+ends[k][0]+'</span><span>'+ends[k][1]+'</span>';field.append(labels)}
+    show();group.append(field);
   }
   const note=document.createElement('p');note.id='note';
   note.textContent=head?'双击滑块恢复单项中立值。勾选「只换脸」可保留当前身体比例。':'腿长改变时保持设定身高。所有视角使用相同的取景比例。';
@@ -98,7 +135,7 @@ function download(blob,ext){
 $('glb').onclick=()=>download(model.exportGLB(mesh),'glb');
 $('snapshot').onclick=()=>canvas.toBlob(blob=>download(blob,'png'));
 $('save').onclick=()=>{
- const card={schema_version:3,evaluator_version:'0.2.1',name,values,locked,asset_pack:{id:'mh-reference',digest:data.pack}};
+ const card={schema_version:4,evaluator_version:'0.2.2',name,values,locked,asset_pack:{id:'mh-reference',digest:data.pack}};
  download(new Blob([JSON.stringify(card,null,2)],{type:'application/json'}),'json');
 };
 $('load').onclick=()=>$('file').click();
@@ -107,19 +144,9 @@ $('file').onchange=async e=>{
  if(!file)return;
  try{
   if(file.size>65536)throw Error();
-  const card=JSON.parse(await file.text());
-  const old=card.schema_version===1&&card.evaluator_version==='0.1'&&card.asset_pack.digest==='bca0ce43e537e9dc6d50eceb8cbb16ba69fb796065293adfb99dbe8276fb46d5';
-  const v02=card.schema_version===2&&card.evaluator_version==='0.2'&&card.asset_pack.digest==='5ebc57cabe3fbade4a6fdfa581b3b55dab287ce51ebe4e208a1d414f2c1fb797';
-  const valid=card.schema_version===3&&card.evaluator_version==='0.2.1'&&card.asset_pack.digest===data.pack;
-  if(!(old||v02||valid)||card.asset_pack.id!=='mh-reference'||typeof card.name!=='string'||!card.name.trim()||Array.from(card.name).length>80)throw Error();
-  const keys=old?['shoulder_width','nose_width']:v02?data.legacyKeys:Object.keys(base);
-  if(Object.keys(card.values).length!==keys.length||!Array.isArray(card.locked)||new Set(card.locked).size!==card.locked.length||card.locked.some(k=>!keys.includes(k)))throw Error();
-  for(const k of keys){
-    const p=parameters.find(x=>x.name===k),v=card.values[k];
-    if(!Number.isFinite(v)||v<p.min||v>p.max)throw Error();
-  }
-  values={...base,...card.values};locked=card.locked;name=card.name;controls();update();
-  status(old||v02?'已载入旧版角色卡，新增项采用中立值':'角色卡已载入');
+  const card=model.readCard(await file.text());
+  values=card.values;locked=card.locked;name=card.name;controls();update();
+  status(card.migrated?'已载入旧版角色卡，新增项采用中立值，原卡保持不变':'角色卡已载入');
  }catch{status('无法读取。请检查角色卡版本、参数和资产摘要。')}
 };
 new ResizeObserver(requestDraw).observe(canvas);

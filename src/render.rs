@@ -37,6 +37,9 @@ fn smooth_preview(mesh: &Mesh, head: bool) -> Mesh {
                 (p[k] + q[k]) * 0.5 - u[k] * x + v[k] * y
             }));
             out.normals.push(unit(std::array::from_fn(|k| u[k] + v[k])));
+            out.colors.push(std::array::from_fn(|k| {
+                (mesh.colors[i][k] + mesh.colors[j][k]) * 0.5
+            }));
             id
         })
     };
@@ -67,6 +70,7 @@ pub fn png(mesh: &Mesh, framing: &str) -> Result<Vec<u8>, String> {
         return Err("mesh contains non-finite positions".into());
     }
     if mesh.normals.len() != mesh.positions.len()
+        || mesh.colors.len() != mesh.positions.len()
         || mesh
             .triangles
             .iter()
@@ -81,6 +85,7 @@ pub fn png(mesh: &Mesh, framing: &str) -> Result<Vec<u8>, String> {
     let eye_start = mesh.positions.len();
     mesh.positions.extend(eyes.points);
     mesh.normals.extend(eyes.normals);
+    mesh.colors.extend(eyes.colors);
     mesh.triangles.extend(
         eyes.triangles
             .iter()
@@ -123,8 +128,9 @@ pub fn png(mesh: &Mesh, framing: &str) -> Result<Vec<u8>, String> {
             .iter()
             .map(|n| unit([c * n[0] - s * n[2], n[1], s * n[0] + c * n[2]]))
             .collect();
-        let key = unit([-0.55, 0.75, 0.65]);
-        let fill = unit([0.7, 0.15, 0.5]);
+        let key = unit([-0.48, 0.62, 0.62]);
+        let fill = unit([0.69, 0.12, 0.71]);
+        let half = unit([key[0], key[1], key[2] + 1.0]);
         for tri in &mesh.triangles {
             let ids = [tri[0] as usize, tri[1] as usize, tri[2] as usize];
             if ids.iter().any(|&i| i >= projected.len()) {
@@ -143,6 +149,7 @@ pub fn png(mesh: &Mesh, framing: &str) -> Result<Vec<u8>, String> {
                 continue;
             }
             let ns = ids.map(|i| normals[i]);
+            let [albedo_a, albedo_b, albedo_c] = ids.map(|i| mesh.colors[i]);
             for y in lo_y..=hi_y {
                 for x in lo_x..=hi_x {
                     let px = x as f32 + 0.5;
@@ -166,24 +173,22 @@ pub fn png(mesh: &Mesh, framing: &str) -> Result<Vec<u8>, String> {
                     ]);
                     let diffuse = dot(n, key).max(0.0);
                     let soft = dot(n, fill).max(0.0);
-                    let rim = (1.0 - n[2].abs()).powf(3.0) * (0.35 + 0.65 * n[1].max(0.0));
-                    let spec = dot(n, unit([key[0], key[1], key[2] + 1.0]))
-                        .max(0.0)
-                        .powf(28.0);
-                    let light = 0.35 + 0.59 * diffuse + 0.13 * soft + 0.22 * rim;
-                    // Sage-jade clay: broad, matte highlights preserve small anatomical relief.
+                    let pigment: [f32; 3] = std::array::from_fn(|k| {
+                        albedo_a[k] * u + albedo_b[k] * v + albedo_c[k] * w
+                    });
                     if ids[0] >= eye_start {
-                        let [p, q, r] = ids.map(|idx| eyes.colors[idx - eye_start]);
-                        shade[i] = std::array::from_fn(|k| {
-                            (p[k] * u + q[k] * v + r[k] * w) * (0.73 + 0.25 * diffuse)
-                        });
+                        shade[i] = pigment.map(|channel| channel * (0.77 + 0.23 * diffuse));
                         continue;
                     }
-                    shade[i] = [
-                        0.54 * light + 0.065 * spec + 0.055 * rim,
-                        0.74 * light + 0.070 * spec + 0.065 * rim,
-                        0.65 * light + 0.060 * spec + 0.060 * rim,
-                    ];
+                    let rim = (1.0 - n[2].abs()).powi(3) * (0.35 + 0.65 * n[1].max(0.0));
+                    let spec = dot(n, half).max(0.0).powi(32);
+                    let light = 0.43 + 0.48 * diffuse + 0.16 * soft + 0.055 * n[1];
+                    let bounce = (1.0 - light).max(0.);
+                    shade[i] = std::array::from_fn(|k| {
+                        pigment[k] * (light + [0.095, 0., -0.03][k] * bounce)
+                            + 0.052 * spec
+                            + [0.17, 0.16, 0.14][k] * rim
+                    });
                 }
             }
         }

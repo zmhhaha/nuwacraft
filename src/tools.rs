@@ -16,6 +16,9 @@ fn values() -> Value {
         } else {
             json!({"type":"number","minimum":-1,"maximum":1})
         };
+        if let Some(description) = params::description(key) {
+            properties[key]["description"] = json!(description);
+        }
     }
     json!({"type":"object","properties":properties,"additionalProperties":false})
 }
@@ -37,7 +40,7 @@ fn output(parameters: bool) -> Value {
 /// An unwrapped tools array suitable for the `tools/list` response.
 pub fn list() -> Value {
     let specs=[
-        ("list_parameters","List the installed asset pack, parameter ranges, units, presets and supported views. Optionally filter parameters by group.",object(json!({"pack_id":identifier(),"group":{"type":"string","enum":["face","eyes","brow","nose","mouth","body"]}}),&[])),
+        ("list_parameters","List the installed asset pack, parameter ranges, units, presets and supported views. Optionally filter parameters by group.",object(json!({"pack_id":identifier(),"group":{"type":"string","enum":["face","eyes","brow","nose","mouth","body","look","skin"]}}),&[])),
         ("create_character","Create an independent character from defaults or an optional preset, with partial absolute values overriding that preset.",object(json!({"pack_id":identifier(),"name":{"type":"string","minLength":1,"maxLength":80},"preset":preset(),"values":values()}),&["pack_id","name"])),
         ("get_character","Read the current character revision, parameters, locks and measurements.",object(json!({"character_id":identifier()}),&["character_id"])),
         ("edit_character","Atomically apply an optional preset, override it with partial absolute values, and optionally replace locks at an expected revision. Unlock parameters in a separate edit before changing them.",object(json!({"character_id":identifier(),"if_revision":revision(),"preset":preset(),"values":values(),"locked":{"type":"array","items":{"type":"string","enum":params::KEYS.as_slice()},"uniqueItems":true,"maxItems":params::KEYS.len()}}),&["character_id","if_revision","values"])),
@@ -224,7 +227,7 @@ mod tests {
     }
 
     #[test]
-    fn all_v021_parameters_and_presets_share_the_declared_contract() {
+    fn all_v022_parameters_and_presets_share_the_declared_contract() {
         for key in params::KEYS {
             let bounds = if key == "height_cm" {
                 [145., 192.]
@@ -267,7 +270,9 @@ mod tests {
     #[test]
     fn group_filter_is_optional_and_only_on_list_parameters() {
         validate("list_parameters", &json!({})).unwrap();
-        for group in ["face", "eyes", "brow", "nose", "mouth", "body"] {
+        for group in [
+            "face", "eyes", "brow", "nose", "mouth", "body", "look", "skin",
+        ] {
             validate("list_parameters", &json!({"group":group})).unwrap();
             validate(
                 "list_parameters",
@@ -301,7 +306,7 @@ mod tests {
                 .as_object()
                 .unwrap()
                 .len(),
-            50
+            59
         );
     }
 }

@@ -1,0 +1,95 @@
+//! Vertex paint on the pinned neutral topology. Weights follow vertex IDs through
+//! every morph, so lip pigment stays on the vermilion when the mouth moves.
+use std::collections::BTreeMap;
+
+#[derive(Default, Clone, Copy, Debug)]
+pub struct Look {
+    pub gaze_x: f32,
+    pub gaze_y: f32,
+    pub iris_size: f32,
+    pub iris_hue: f32,
+    pub brow_thickness: f32,
+    pub lash_length: f32,
+    pub skin_tone: f32,
+    pub skin_warmth: f32,
+    pub lip_tint: f32,
+}
+impl Look {
+    pub fn from_values(values: &BTreeMap<String, f64>) -> Self {
+        let read = |key: &str| values.get(key).copied().unwrap_or_default() as f32;
+        Self {
+            gaze_x: read("gaze_x"),
+            gaze_y: read("gaze_y"),
+            iris_size: read("iris_size"),
+            iris_hue: read("iris_hue"),
+            brow_thickness: read("brow_thickness"),
+            lash_length: read("lash_length"),
+            skin_tone: read("skin_tone"),
+            skin_warmth: read("skin_warmth"),
+            lip_tint: read("lip_tint"),
+        }
+    }
+}
+
+type Rgb = [f32; 3];
+fn smooth(x: f32) -> f32 {
+    let t = x.clamp(0., 1.);
+    t * t * (3. - 2. * t)
+}
+fn spot(x: f32, y: f32) -> f32 {
+    (-(x * x + y * y)).exp()
+}
+
+// Distances below are in mm from the midline, the crown and the origin
+// of the neutral mesh. All colour controls are piecewise affine in sRGB.
+// The HTML samples these same coefficients and only clamps after combining them.
+pub fn paint([x, y, z]: [f64; 3], look: Look) -> Rgb {
+    let x = x.abs() as f32 * 100.;
+    let h = (8.4913 - y) as f32 * 100.;
+    let z = z as f32 * 100.;
+    // Teal study material below the collar. This is paint on the same mesh.
+    let base = smooth((h - 227. - 0.21 * z.clamp(-30., 85.)) / 37.);
+    let panel = smooth((x - 60.) / 120.);
+    let jade = [
+        0.12 + 0.04 * panel,
+        0.28 + 0.075 * panel,
+        0.275 + 0.06 * panel,
+    ];
+    if base == 1. {
+        return jade;
+    }
+    let front = smooth((z - 82.) / 36.);
+    let blush = front
+        * (spot((x - 42.) / 22., (h - 148.) / 17.) + 0.48 * spot(x / 14., (h - 157.) / 9.))
+        + 0.66 * spot((x - 80.) / 11., (h - 145.) / 32.);
+    let socket = front * spot((x - 32.) / 18., (h - 117.) / 11.);
+    let nostril = spot((x - 9.6) / 3.9, (h - 162.1) / 1.5) * spot((z - 156.) / 3.7, 0.);
+    let under = front * spot(x / 12., (h - 202.) / 3.8);
+    let upper = 179.9 - 2.1 * spot((x - 7.) / 4.6, 0.) + 8.1 * (x / 24.).powi(3);
+    let lower = 198. - 9.4 * (x / 24.).powi(2);
+    let lips = smooth((h - upper + 1.65) / 3.1)
+        * smooth((lower - h + 1.75) / 3.4)
+        * smooth((25.2 - x) / 3.3)
+        * smooth((z - 132.) / 8.);
+    let crease = lips * spot((h - 188.45) / 1.32, 0.);
+    let top_lip = lips * smooth((190. - h) / 5.);
+    let shadow = 1. - 0.46 * crease - 0.65 * nostril - 0.065 * under;
+    let light = (-look.skin_tone).max(0.);
+    let deep = look.skin_tone.max(0.);
+    let warmth = look.skin_warmth;
+    let tone = [
+        0.917 + 0.059 * light - 0.35 * deep + 0.021 * warmth,
+        0.708 + 0.126 * light - 0.365 * deep + 0.006 * warmth,
+        0.587 + 0.158 * light - 0.34 * deep - 0.064 * warmth,
+    ];
+    let tint = look.lip_tint;
+    let rose = [
+        0.008 - 0.078 * lips - 0.048 * top_lip - 0.022 * tint * lips,
+        -0.067 * blush - (0.211 - 0.14 * deep) * lips - 0.042 * top_lip - 0.115 * tint * lips,
+        -0.039 * blush - (0.133 - 0.072 * deep) * lips - 0.026 * top_lip - 0.047 * tint * lips,
+    ];
+    std::array::from_fn(|i| {
+        let pigment = tone[i] + rose[i] - socket * [0.110, 0.14, 0.10][i];
+        (shadow * pigment * (1. - base) + jade[i] * base).clamp(0.015, 1.)
+    })
+}

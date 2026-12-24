@@ -1,4 +1,5 @@
 //! Deterministic MakeHuman data evaluation; all original indices survive until display extraction.
+use crate::appearance::{paint, Look};
 use serde_json::Value;
 use sha2::{Digest, Sha256};
 use std::collections::{BTreeMap, BTreeSet};
@@ -28,6 +29,8 @@ struct Morph {
 }
 #[derive(Clone, Debug)]
 pub struct Mesh {
+    pub look: Look,
+    pub colors: Vec<[f32; 3]>,
     pub positions: Vec<[f32; 3]>,
     pub normals: Vec<[f32; 3]>,
     pub triangles: Vec<[u32; 3]>,
@@ -313,9 +316,9 @@ impl Pack {
                 }
             }
         }
-        self.finish(p, self.ground, 0.1)
+        self.finish(p, self.ground, 0.1, Look::default())
     }
-    /// Evaluate an absolute subset of the v0.2 parameters; unspecified values use neutral defaults.
+    /// Evaluate absolute parameters. Unspecified values use neutral defaults.
     pub fn shape(&self, values: &BTreeMap<String, f64>) -> Result<Mesh, String> {
         for (name, &value) in values {
             let range = if name == "height_cm" {
@@ -513,9 +516,15 @@ impl Pack {
         if (meter_scale - 0.1).abs() < 1e-14 {
             meter_scale = 0.1;
         }
-        self.finish(p, ground, meter_scale)
+        self.finish(p, ground, meter_scale, Look::from_values(values))
     }
-    fn finish(&self, p: Vec<Point>, ground: f64, meter_scale: f64) -> Result<Mesh, String> {
+    fn finish(
+        &self,
+        p: Vec<Point>,
+        ground: f64,
+        meter_scale: f64,
+        look: Look,
+    ) -> Result<Mesh, String> {
         let joint_x =
             |ids: &Vec<usize>| ids.iter().map(|&i| p[i][0]).sum::<f64>() / ids.len() as f64;
         // Diagnostic probes deliberately retain documented source-OBJ units.
@@ -571,6 +580,12 @@ impl Pack {
         let scale = meter_scale / 0.1;
         let head_center_y = (height_cm / 100.0 - 0.14089 * scale) as f32;
         Ok(Mesh {
+            look,
+            colors: self
+                .body
+                .iter()
+                .map(|&i| paint(self.base[i], look))
+                .collect(),
             positions,
             normals,
             triangles: self.triangles.clone(),
