@@ -1,0 +1,226 @@
+[
+  {
+    "tool": "list_parameters",
+    "input": {},
+    "result": {
+      "digest": "bca0ce43e537e9dc6d50eceb8cbb16ba69fb796065293adfb99dbe8276fb46d5",
+      "frames": [
+        "body",
+        "head"
+      ],
+      "pack_id": "mh-reference",
+      "parameters": [
+        {
+          "default": 0,
+          "framing": "body",
+          "max": 1,
+          "min": -1,
+          "name": "shoulder_width",
+          "region": "shoulders",
+          "unit": "unitless"
+        },
+        {
+          "default": 0,
+          "framing": "head",
+          "max": 1,
+          "min": -1,
+          "name": "nose_width",
+          "region": "nose",
+          "unit": "unitless"
+        }
+      ],
+      "views": [
+        "front",
+        "three_quarter",
+        "side",
+        "back"
+      ]
+    }
+  },
+  {
+    "tool": "create_character",
+    "input": {
+      "pack_id": "mh-reference",
+      "name": "习武者"
+    },
+    "result": {
+      "asset_pack": {
+        "digest": "bca0ce43e537e9dc6d50eceb8cbb16ba69fb796065293adfb99dbe8276fb46d5",
+        "id": "mh-reference"
+      },
+      "character_id": "c5620-18f43a6dfc2f2ba8-1",
+      "locked": [],
+      "measurements": {
+        "nose_probe_span": 0.1514,
+        "shoulder_joint_span": 3.35425,
+        "unit": "source_obj"
+      },
+      "name": "习武者",
+      "pack_id": "mh-reference",
+      "revision": 1,
+      "values": {
+        "nose_width": 0.0,
+        "shoulder_width": 0.0
+      }
+    }
+  },
+  {
+    "tool": "get_character",
+    "input": {
+      "character_id": "c5620-18f43a6dfc2f2ba8-1"
+    },
+    "result": {
+      "asset_pack": {
+        "digest": "bca0ce43e537e9dc6d50eceb8cbb16ba69fb796065293adfb99dbe8276fb46d5",
+        "id": "mh-reference"
+      },
+      "character_id": "c5620-18f43a6dfc2f2ba8-1",
+      "locked": [],
+      "measurements": {
+        "nose_probe_span": 0.1514,
+        "shoulder_joint_span": 3.35425,
+        "unit": "source_obj"
+      },
+      "name": "习武者",
+      "pack_id": "mh-reference",
+      "revision": 1,
+      "values": {
+        "nose_width": 0.0,
+        "shoulder_width": 0.0
+      }
+    }
+  },
+  {
+    "tool": "edit_character",
+    "input": {
+      "character_id": "c5620-18f43a6dfc2f2ba8-1",
+      "if_revision": 1,
+      "values": {
+        "shoulder_width": 0.5,
+        "nose_width": -0.5
+      }
+    },
+    "result": {
+      "asset_pack": {
+        "digest": "bca0ce43e537e9dc6d50eceb8cbb16ba69fb796065293adfb99dbe8276fb46d5",
+        "id": "mh-reference"
+      },
+      "changes": {
+        "nose_width": {
+          "from": 0.0,
+          "to": -0.5
+        },
+        "shoulder_width": {
+          "from": 0.0,
+          "to": 0.5
+        }
+      },
+      "character_id": "c5620-18f43a6dfc2f2ba8-1",
+      "locked": [],
+      "measurements": {
+        "nose_probe_span": 0.1334,
+        "shoulder_joint_span": 3.60325,
+        "unit": "source_obj"
+      },
+      "name": "习武者",
+      "pack_id": "mh-reference",
+      "revision": 2,
+      "values": {
+        "nose_width": -0.5,
+        "shoulder_width": 0.5
+      }
+    }
+  },
+  {
+    "tool": "preview_character",
+    "input": {
+      "character_id": "c5620-18f43a6dfc2f2ba8-1",
+      "revision": 2,
+      "framing": "body"
+    },
+    "result": {
+      "camera_id": "ortho-body-v1",
+      "character_id": "c5620-18f43a6dfc2f2ba8-1",
+      "framing": "body",
+      "measurements": {
+        "nose_probe_span": 0.1334,
+        "shoulder_joint_span": 3.60325,
+        "unit": "source_obj"
+      },
+      "revision": 2
+    }
+  },
+  {
+    "tool": "preview_character",
+    "input": {
+      "character_id": "c5620-18f43a6dfc2f2ba8-1",
+      "revision": 2,
+      "framing": "head"
+    },
+    "result": {
+      "camera_id": "ortho-head-v1",
+      "character_id": "c5620-18f43a6dfc2f2ba8-1",
+      "framing": "head",
+      "measurements": {
+        "nose_probe_span": 0.1334,
+        "shoulder_joint_span": 3.60325,
+        "unit": "source_obj"
+      },
+      "revision": 2
+    }
+  },
+  {
+    "tool": "save_character",
+    "input": {
+      "character_id": "c5620-18f43a6dfc2f2ba8-1",
+      "revision": 2
+    },
+    "result": {
+      "card_id": "5620-18f43a6e3f7749e0",
+      "character_id": "c5620-18f43a6dfc2f2ba8-1",
+      "revision": 2,
+      "uri": "file:///data/cards/5620-18f43a6e3f7749e0.json"
+    }
+  },
+  {
+    "tool": "load_character",
+    "input": {
+      "card_id": "5620-18f43a6e3f7749e0"
+    },
+    "result": {
+      "asset_pack": {
+        "digest": "bca0ce43e537e9dc6d50eceb8cbb16ba69fb796065293adfb99dbe8276fb46d5",
+        "id": "mh-reference"
+      },
+      "character_id": "c5620-18f43a6e44b6b134-2",
+      "locked": [],
+      "measurements": {
+        "nose_probe_span": 0.1334,
+        "shoulder_joint_span": 3.60325,
+        "unit": "source_obj"
+      },
+      "name": "习武者",
+      "pack_id": "mh-reference",
+      "revision": 1,
+      "values": {
+        "nose_width": -0.5,
+        "shoulder_width": 0.5
+      }
+    }
+  },
+  {
+    "tool": "export_character",
+    "input": {
+      "character_id": "c5620-18f43a6dfc2f2ba8-1",
+      "revision": 2,
+      "format": "glb"
+    },
+    "result": {
+      "bytes": 643180,
+      "character_id": "c5620-18f43a6dfc2f2ba8-1",
+      "format": "glb",
+      "revision": 2,
+      "uri": "file:///data/exports/5620-18f43a6e4560becc.glb"
+    }
+  }
+]

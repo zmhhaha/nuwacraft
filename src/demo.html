@@ -1,0 +1,122 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light">
+<title>NuwaCraft · 形体工坊</title>
+<style>
+:root{--ink:#263e35;--muted:#7a8376;--jade:#416d59;--line:#dce1d5;--paper:#f7f8f1;--warm:#f0ede3}
+*{box-sizing:border-box}body{margin:0;background:var(--paper);color:var(--ink);font:14px/1.6 -apple-system,BlinkMacSystemFont,"Segoe UI","Microsoft YaHei",sans-serif}button,input{font:inherit}button{cursor:pointer;color:inherit}button:focus-visible,input:focus-visible,a:focus-visible{outline:3px solid #9bb6a0;outline-offset:4px}button{touch-action:manipulation}header{height:84px;padding:0 42px;display:flex;align-items:center;justify-content:space-between;border-bottom:1px solid var(--line);background:#fafbf6}.brand{display:flex;align-items:center;gap:13px}.mark{width:35px;height:35px;background:var(--jade);border-radius:12px 12px 12px 3px;display:grid;place-items:center;color:#eef4e9;font-family:serif;font-size:23px;box-shadow:inset 0 0 0 5px #ffffff14}.brand strong{font-size:19px;letter-spacing:.02em}.brand small{display:block;font-size:10px;letter-spacing:.17em;color:var(--muted);margin-top:-2px}.badge{font-size:11px;letter-spacing:.08em;border:1px solid var(--line);border-radius:30px;padding:5px 12px;color:var(--muted)}main{max-width:1510px;margin:auto;padding:26px 42px 18px;display:grid;grid-template-columns:minmax(0,1fr) 310px;gap:34px}.workspace{min-width:0}.toolbar{display:flex;justify-content:space-between;align-items:center;gap:12px;margin-bottom:16px}.tabs{display:flex;gap:4px;background:#e9ede3;padding:4px;border-radius:10px}.tabs button{border:0;background:none;padding:6px 18px;border-radius:7px;font-size:13px;color:var(--muted)}.tabs button[aria-selected=true]{background:#fff;color:var(--ink);box-shadow:0 1px 4px #263e3510}.view-label{font-size:11px;letter-spacing:.04em;color:var(--muted)}.canvas-wrap{display:flex;justify-content:center;background:var(--warm);border:1px solid #e0dfd3;border-radius:15px;overflow:hidden;box-shadow:0 14px 40px #34432c06}.canvas{position:relative;overflow:hidden;width:min(100%,calc(100vh - 228px));aspect-ratio:1;background:#eeeae0;cursor:zoom-in;user-select:none;touch-action:manipulation}.canvas.zoomed{cursor:zoom-out}.canvas img{display:block;width:100%;height:100%;max-width:none;object-fit:fill;pointer-events:none}.canvas.zoomed img{position:absolute;width:200%;height:200%}.compare-label{position:absolute;left:18px;top:18px;display:none;padding:5px 11px;background:#f8faf2ec;border:1px solid #d5dfcf;border-radius:20px;font-size:11px;z-index:2;backdrop-filter:blur(8px)}.comparing .compare-label{display:block}.caption{display:flex;justify-content:space-between;gap:12px;margin-top:12px;font-size:11px;color:var(--muted)}aside{padding-top:2px}h1{font-size:27px;letter-spacing:.04em;margin:0 0 6px;font-weight:500}p.intro{font-size:12px;color:var(--muted);margin:0 0 26px}.eyebrow{font-size:10px;letter-spacing:.15em;color:var(--muted);margin-bottom:6px}.section{padding:22px 0;border-top:1px solid var(--line)}.section-title{font-size:11px;letter-spacing:.06em;color:var(--muted);margin-bottom:17px}.slider-heading{display:flex;align-items:center;justify-content:space-between;margin-bottom:12px}.slider-heading label{font-size:14px;font-weight:500}.value{font-size:12px;color:var(--jade);font-variant-numeric:tabular-nums;background:#e7eee3;border-radius:5px;padding:2px 9px;min-width:45px;text-align:center}input[type=range]{display:block;width:100%;accent-color:var(--jade);cursor:pointer;height:18px;margin:0}input[type=range]::-webkit-slider-runnable-track{height:4px;background:#d5dfce;border-radius:5px}input[type=range]::-webkit-slider-thumb{margin-top:-6px}.range-labels{display:flex;justify-content:space-between;font-size:10px;color:#92998c;margin-top:6px}.slider-block+.slider-block{margin-top:24px}.views{display:grid;grid-template-columns:repeat(5,1fr);gap:5px}.views button{padding:7px 0;border:1px solid var(--line);background:transparent;border-radius:6px;font-size:11px}.views button[aria-pressed=true]{background:var(--jade);border-color:var(--jade);color:#f8faf4}.metrics{display:grid;grid-template-columns:1fr 1fr;gap:14px}.metric small{color:var(--muted);font-size:11px}.metric strong{display:block;margin-top:2px;font-weight:500;font-size:22px;line-height:1.5;letter-spacing:-.03em;font-variant-numeric:tabular-nums}.units{font-size:10px;color:var(--muted);margin:10px 0 0}.actions{display:grid;grid-template-columns:1fr 1fr;gap:9px}.actions button,.download{border:1px solid #cbd7c6;border-radius:9px;padding:10px 5px;background:transparent;font-size:12px;text-align:center;text-decoration:none}.actions button:hover{background:#eaf0e4}.actions button:active{background:#dfe9d8}.download{display:block;margin-top:10px;background:var(--jade);border-color:var(--jade);color:#fff}.download:hover{background:#355b49}.note{font-size:10px;color:var(--muted);margin-top:14px;line-height:1.8}footer{max-width:1510px;padding:0 42px 16px;margin:auto;display:flex;justify-content:space-between;gap:15px;color:#93998a;font-size:10px;letter-spacing:.04em}@media(min-width:1600px){main{padding-top:34px}.canvas{width:min(100%,calc(100vh - 244px))}}@media(max-width:1000px){header{padding:0 24px}main{padding:22px 24px;gap:24px;grid-template-columns:minmax(0,1fr) 270px}footer{padding:0 24px 16px}.canvas{width:100%}.view-label{display:none}h1{font-size:24px}}@media(max-width:720px){header{height:70px;padding:0 18px}.badge{font-size:10px}main{padding:18px;display:flex;flex-direction:column;gap:24px}.toolbar{margin-bottom:12px}.view-label{display:block;font-size:10px}.canvas{width:100%}.caption{font-size:10px}aside{display:grid;grid-template-columns:1fr 1fr;gap:0 24px}aside>.heading{grid-column:1/-1}h1{font-size:23px}p.intro{margin-bottom:18px}.section{padding:18px 0}.shape{grid-row:span 2}.views-section{grid-column:1/-1;order:5}.actions-section{grid-column:1/-1;order:6}.section-title{margin-bottom:13px}.metric strong{font-size:19px}.metrics{gap:7px}.note{margin-bottom:0}footer{padding:0 18px 18px}.canvas-wrap{border-radius:11px}}@media(prefers-reduced-motion:no-preference){button,a{transition:background .15s,color .15s}}
+
+.detail{margin:0 auto 22px;max-width:1510px;padding:0 42px}
+.detail-grid{display:grid;grid-template-columns:1fr 1fr 1fr;gap:12px}
+.detail h2{font-size:15px;font-weight:500;margin:24px 0 12px}
+.detail h2 small{margin-left:14px;color:var(--muted);font-weight:400}
+.detail figure{margin:0}
+.detail figcaption{font-size:12px;display:flex;justify-content:space-between;margin-bottom:8px}
+.detail .pair{display:grid;gap:5px}
+.crop{position:relative;overflow:hidden;aspect-ratio:2.25;background:var(--warm);border-radius:8px}
+.crop img{position:absolute;height:auto;max-width:none;left:50%;top:50%;pointer-events:none}
+.front img{width:400%;transform:translate(-25%,-11.9%)}
+.back img{width:400%;transform:translate(-75%,-61.9%)}
+.nose img{width:819.2%;transform:translate(-25%,-26.3%)}
+.gauge{position:absolute;bottom:9%;left:50%;transform:translateX(-50%);height:7px;border:solid #fcfaf1;border-width:0 1px 1px;filter:drop-shadow(0 1px 1px #194632)}
+.detail p{font-size:11px;color:var(--muted)}
+@media(min-width:1001px){.workspace{position:sticky;top:18px;align-self:start}}
+@media(max-width:1000px){.detail{padding:0 24px}}
+@media(max-width:720px){.detail-grid{grid-template-columns:1fr}.detail{padding:0 18px}.shape{grid-column:1/-1}.views-section{order:0}.section,.section.actions-section{grid-column:1/-1}.caption{flex-wrap:wrap}.view-label{display:none}}
+@media(max-height:520px){.canvas{width:min(100%,420px)}}
+</style>
+</head>
+<body>
+<header><div class="brand"><span class="mark" aria-hidden="true">女</span><div><strong>NuwaCraft</strong><small>形体工坊 · FORM ATELIER</small></div></div><span class="badge">V0.1 / 离线预览</span></header>
+<main>
+<section class="workspace" aria-label="模型预览">
+ <div class="toolbar"><div class="tabs" role="tablist" aria-label="取景"><button id="body-tab" role="tab" aria-selected="true" data-framing="body">全身</button><button id="head-tab" role="tab" aria-selected="false" data-framing="head">头部</button></div><span class="view-label" id="view-label">正面 / 45° / 侧面 / 背面</span></div>
+ <div class="canvas-wrap"><div class="canvas" id="canvas" tabindex="0" role="button" aria-label="点击四视图中的一格放大，再次点击返回"><img id="preview" alt="玉色人体雕塑的固定四视图" draggable="false"><span class="compare-label">中立形体 · 对照中</span></div></div>
+ <div class="caption"><span id="hint">点击任一视图，近看形体细节</span><span>固定相机 · 同尺度比较</span></div>
+</section>
+<aside aria-label="形体参数">
+ <div class="heading"><div class="eyebrow">A STUDY IN FORM</div><h1>调整肩宽与鼻宽</h1><p class="intro">切换角度看整体，向下滚动对照局部。</p></div>
+ <section class="section shape"><div class="section-title">形体调节</div>
+  <div class="slider-block"><div class="slider-heading"><label for="shoulder">肩宽</label><output class="value" id="shoulder-value" for="shoulder">0.0</output></div><input id="shoulder" type="range" min="0" max="4" step="1" value="2" aria-label="肩宽，五档"><div class="range-labels"><span>收窄</span><span>中立</span><span>加宽</span></div></div>
+  <div class="slider-block"><div class="slider-heading"><label for="nose">鼻宽</label><output class="value" id="nose-value" for="nose">0.0</output></div><input id="nose" type="range" min="0" max="4" step="1" value="2" aria-label="鼻宽，五档"><div class="range-labels"><span>收窄</span><span>中立</span><span>加宽</span></div></div>
+ </section>
+ <section class="section views-section"><div class="section-title">观察角度</div><div class="views" aria-label="观察角度"><button data-view="-1" aria-pressed="true">四视图</button><button data-view="0" aria-pressed="false">正面</button><button data-view="1" aria-pressed="false">45°</button><button data-view="2" aria-pressed="false">侧面</button><button data-view="3" aria-pressed="false">背面</button></div></section>
+ <section class="section"><div class="section-title">当前几何测量</div><div class="metrics"><div class="metric"><small>肩关节间距</small><strong id="span">—</strong></div><div class="metric"><small>鼻部测试点间距</small><strong id="probe">—</strong></div></div><p class="units">按 OBJ 原始单位测量</p></section>
+ <section class="section actions-section"><div class="actions"><button id="compare">按住看中立</button><button id="reset">重置形体</button></div><a class="download" id="download" download="nuwacraft-body.png">保存四视图 PNG <span aria-hidden="true">↗</span></a><p class="note">25 组真实网格渲染，五档离线切换。<br>模型服务支持连续调节。</p></section>
+</aside>
+</main>
+<section class="detail" aria-label="局部对照">
+<h2>局部对照<small>上排中立 · 下排当前</small></h2>
+<div class="detail-grid" id="details"></div>
+<p>白色标尺按同一投影比例显示肩关节或鼻部测试点的横向间距。标尺位于图底，便于对照，不代表外轮廓宽度。</p>
+</section>
+<footer><span>NuwaCraft · 本地形体研究</span><span>玉色黏土 / 正交摄影棚</span></footer>
+<script>
+'use strict';
+const frames = __NUWA_FRAMES__;
+const $ = id => document.getElementById(id);
+const steps=[-1,-.5,0,.5,1];
+let framing='body', view=-1, comparing=false;
+const neutral=frames.find(f=>f.shoulder===0&&f.nose===0);
+const names=['正面','45° 斜侧面','侧面','背面'];
+function number(v){return (v>0?'+':'')+v.toFixed(1)}
+function selected(){const s=steps[+$('shoulder').value],n=steps[+$('nose').value];return frames.find(f=>f.shoulder===s&&f.nose===n)||neutral}
+const regions=[['front','正面肩线','body','span',19.2,256],['back','背面肩线','body','span',19.2,256],['nose','鼻翼','head','probe',4.2,125]];
+const panels=regions.map(([style,title,kind,measure,width,crop])=>{
+ const figure=document.createElement('figure');
+ figure.innerHTML='<figcaption>'+title+'<span></span></figcaption><div class="pair"></div>';
+ const pair=figure.querySelector('.pair');
+ for(const caption of ['中立','当前']){
+  const detail=document.createElement('div');
+  detail.className='crop '+style;
+  detail.innerHTML='<img alt="'+title+' · '+caption+'"><div class="gauge"></div>';
+  pair.append(detail);
+ }
+ $('details').append(figure);
+ return frame=>{
+  [neutral,frame].forEach((item,i)=>{
+   const img=pair.children[i].querySelector('img');
+   if(img.getAttribute('src')!==item[kind])img.src=item[kind];
+   pair.children[i].querySelector('.gauge').style.width=(100*item[measure]*512/width/crop)+'%';
+  });
+  const percent=(frame[measure]/neutral[measure]-1)*100;
+  figure.querySelector('span').textContent=(percent>0?'+':'')+percent.toFixed(1)+'%';
+ };
+});
+function update(){
+ const current=selected(),shown=comparing?neutral:current;
+ panels.forEach(render=>render(shown));
+ $('shoulder-value').textContent=number(current.shoulder);$('nose-value').textContent=number(current.nose);
+ $('shoulder').setAttribute('aria-valuetext',number(current.shoulder));$('nose').setAttribute('aria-valuetext',number(current.nose));
+ const image=shown[framing];if($('preview').getAttribute('src')!==image)$('preview').src=image;
+ $('preview').alt=(framing==='body'?'全身':'头部')+'玉色雕塑，'+(view<0?'正面、45度、侧面、背面四视图':names[view]);
+ $('span').textContent=shown.span.toFixed(5);$('probe').textContent=shown.probe.toFixed(5);
+ $('download').href=current[framing];$('download').download='nuwacraft-'+framing+'-shoulder-'+current.shoulder+'-nose-'+current.nose+'.png';
+ $('canvas').classList.toggle('zoomed',view>=0);$('canvas').classList.toggle('comparing',comparing);
+ $('preview').style.left=view>=0?(-(view%2)*100)+'%':'';$('preview').style.top=view>=0?(-Math.floor(view/2)*100)+'%':'';
+ $('view-label').textContent=view<0?'正面 / 45° / 侧面 / 背面':names[view];
+ $('hint').textContent=view<0?'点击任一视图，近看形体细节':'再次点击画面，返回四视图';
+ document.querySelectorAll('[data-framing]').forEach(b=>b.setAttribute('aria-selected',String(b.dataset.framing===framing)));
+ document.querySelectorAll('[data-view]').forEach(b=>b.setAttribute('aria-pressed',String(+b.dataset.view===view)));
+}
+for(const id of ['shoulder','nose'])$(id).addEventListener('input',update);
+document.querySelectorAll('[data-framing]').forEach(b=>b.addEventListener('click',()=>{framing=b.dataset.framing;update()}));
+document.querySelectorAll('[data-view]').forEach(b=>b.addEventListener('click',()=>{view=+b.dataset.view;update()}));
+$('canvas').addEventListener('click',e=>{if(view>=0)view=-1;else{const r=$('canvas').getBoundingClientRect();view=(e.clientX-r.left>=r.width/2?1:0)+(e.clientY-r.top>=r.height/2?2:0)}update()});
+$('canvas').addEventListener('keydown',e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();view=view<0?0:-1;update()}});
+$('reset').addEventListener('click',()=>{$('shoulder').value=2;$('nose').value=2;comparing=false;update()});
+function compare(value){if(comparing!==value){comparing=value;update()}}
+$('compare').addEventListener('pointerdown',e=>{e.preventDefault();$('compare').setPointerCapture(e.pointerId);compare(true)});
+for(const type of ['pointerup','pointercancel','lostpointercapture'])$('compare').addEventListener(type,()=>compare(false));
+$('compare').addEventListener('keydown',e=>{if(e.key===' '||e.key==='Enter'){e.preventDefault();compare(true)}});
+$('compare').addEventListener('keyup',e=>{if(e.key===' '||e.key==='Enter'){e.preventDefault();compare(false)}});
+$('compare').addEventListener('blur',()=>compare(false));
+window.addEventListener('blur',()=>compare(false));
+document.addEventListener('keydown',e=>{if(e.key==='Escape'){view=-1;compare(false);update()}});
+update();
+</script>
+</body>
+</html>

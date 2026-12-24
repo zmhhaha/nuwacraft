@@ -1,0 +1,14 @@
+{
+  "schema_version": 1,
+  "evaluator_version": "0.1",
+  "asset_pack": {
+    "id": "mh-reference",
+    "digest": "bca0ce43e537e9dc6d50eceb8cbb16ba69fb796065293adfb99dbe8276fb46d5"
+  },
+  "name": "习武者",
+  "values": {
+    "shoulder_width": 0.5,
+    "nose_width": -0.5
+  },
+  "locked": []
+}
