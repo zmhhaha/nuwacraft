@@ -61,7 +61,7 @@ input[type=range]{width:100%;margin:6px 0 0;height:14px;display:block;cursor:poi
 main{height:auto;min-height:0;display:block}.stage{padding:12px 14px;height:56svh;min-height:360px;position:sticky;top:0;z-index:1}
 h1{font-size:19px}.kicker{font-size:9px}#viewHint{font-size:10px}#degrees{display:none}.angles button,#snapshot{font-size:12px;padding:5px 7px}
 .library{padding:14px 18px}.presets{margin-top:10px}.portrait canvas{height:67px}.tabs{margin:14px 18px 0}.controls{padding:5px 18px 22px}.base{padding:14px 18px}}
-.tabs{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:3px;margin:16px 18px 10px}
+.tabs{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:3px;margin:16px 18px 10px}
 .tabs button{font-size:13px;padding:9px 0}
 .field{padding:10px 0 11px}
 .range-ends{display:flex;justify-content:space-between;color:#82928a;font-size:11px;margin-top:3px}
@@ -90,10 +90,22 @@ button:disabled{opacity:.45;cursor:default}
  .gaze-control{padding:8px 10px}#gazePad{height:98px;margin:6px 0 3px}
  .gaze-hint{display:none}
 }
+.hair-control{padding:12px;border:1px solid #dce6dd;border-radius:12px;margin:3px 0 5px;background:linear-gradient(145deg,#fafbf7,#edf3ed)}
+.hair-control .row strong{font-size:13px;font-weight:600}
+.hair-options{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px;margin-top:10px}
+.hair-option{position:relative;padding:0 0 8px;overflow:hidden;background:#f9fbf6;border:1px solid #dce5dc;border-radius:10px;white-space:normal}
+.hair-option canvas{display:block;width:100%;height:clamp(72px,12vh,112px);object-fit:contain;background:linear-gradient(135deg,#edf1e6,#dce5d9)}
+.hair-option span{display:block;font-size:13px;font-weight:600;margin-top:5px}
+.hair-option small{display:block;font-size:10px;color:var(--weak);line-height:1.5}
+.hair-option[aria-pressed=true]{background:#e7f0e8;color:var(--jade);box-shadow:0 0 0 1px var(--jade)}
+.hair-option[aria-pressed=true]:after{content:'✓';position:absolute;right:7px;top:7px;width:19px;height:19px;border-radius:50%;background:var(--jade);color:white;font-size:12px;line-height:19px}
+.hair-option:disabled{opacity:.72}
+.hair-hint{font-size:11px;color:var(--weak);line-height:1.6;margin-top:10px}
+@media(min-width:761px) and (max-height:840px){.hair-control{padding:9px}.hair-options{gap:7px;margin-top:7px}.hair-option canvas{height:73px}.hair-option{padding-bottom:5px}.hair-option small{display:none}.hair-hint{margin-top:7px}}
 </style></head>
 <body>
 <header>
-<div class="brand"><svg viewBox="0 0 40 40" aria-hidden="true"><rect width="40" height="40" rx="12" fill="#19594d"/><g fill="none" stroke="#fff9e8" stroke-width="2"><path d="M11 29V11L29 29V11"/><ellipse cx="20" cy="20" rx="14" ry="7" transform="rotate(-42 20 20)"/></g></svg><strong>NuwaCraft</strong><small>女娲工坊　/　0.2.2</small></div>
+<div class="brand"><svg viewBox="0 0 40 40" aria-hidden="true"><rect width="40" height="40" rx="12" fill="#19594d"/><g fill="none" stroke="#fff9e8" stroke-width="2"><path d="M11 29V11L29 29V11"/><ellipse cx="20" cy="20" rx="14" ry="7" transform="rotate(-42 20 20)"/></g></svg><strong>NuwaCraft</strong><small>女娲工坊　/　0.2.3</small></div>
 <div class="actions"><input id="file" hidden type="file" accept=".json,application/json"><button id="load">读卡</button><button id="save">保存角色卡</button><button id="glb" class="primary">导出 GLB</button></div>
 </header>
 <main>
@@ -104,7 +116,7 @@ button:disabled{opacity:.45;cursor:default}
 </section>
 <aside>
  <div class="library"><div class="row"><strong>角色预设</strong><label><input id="only" type="checkbox">只换脸</label></div><div class="presets" id="presets"></div></div>
- <div class="tabs" aria-label="编辑分组"><button data-section="look">神采</button><button data-section="skin">肤色</button><button data-section="face">脸型</button><button data-section="eyes">眼睛</button><button data-section="brow">眉额</button><button data-section="nose">鼻子</button><button data-section="mouth">嘴唇</button><button data-section="body">全身</button></div>
+ <div class="tabs" aria-label="编辑分组"><button data-section="hair">发型</button><button data-section="look">神采</button><button data-section="skin">肤质</button><button data-section="face">脸型</button><button data-section="eyes">眼睛</button><button data-section="brow">眉额</button><button data-section="nose">鼻子</button><button data-section="mouth">嘴唇</button><button data-section="body">全身</button></div>
  <div class="controls" id="controls"></div>
  <div class="base"><button id="reset">重置本组</button><button id="neutral">中立形体</button></div>
 </aside>

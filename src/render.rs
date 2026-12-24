@@ -16,48 +16,6 @@ fn edge(a: [f32; 3], b: [f32; 3], x: f32, y: f32) -> f32 {
     (b[0] - a[0]) * (y - a[1]) - (b[1] - a[1]) * (x - a[0])
 }
 
-// One pass of Phong tessellation for the preview. Original vertices stay fixed.
-// Only bend a chord between compatible normals. Shared edges get the same midpoint.
-fn smooth_preview(mesh: &Mesh, head: bool) -> Mesh {
-    let mut out = mesh.clone();
-    out.triangles.clear();
-    let mut edges = std::collections::HashMap::new();
-    let mut midpoint = |a: u32, b: u32| {
-        let pair = (a.min(b), a.max(b));
-        *edges.entry(pair).or_insert_with(|| {
-            let (i, j) = (pair.0 as usize, pair.1 as usize);
-            let [p, q] = [mesh.positions[i], mesh.positions[j]];
-            let [u, v] = [mesh.normals[i], mesh.normals[j]];
-            let delta = std::array::from_fn(|k| q[k] - p[k]);
-            let t = if dot(u, v) > 0.7 { 0.125 } else { 0. };
-            let x = dot(delta, u) * t;
-            let y = dot(delta, v) * t;
-            let id = out.positions.len() as u32;
-            out.positions.push(std::array::from_fn(|k| {
-                (p[k] + q[k]) * 0.5 - u[k] * x + v[k] * y
-            }));
-            out.normals.push(unit(std::array::from_fn(|k| u[k] + v[k])));
-            out.colors.push(std::array::from_fn(|k| {
-                (mesh.colors[i][k] + mesh.colors[j][k]) * 0.5
-            }));
-            id
-        })
-    };
-    for &[a, b, c] in &mesh.triangles {
-        if head
-            && [a, b, c]
-                .iter()
-                .all(|&i| mesh.positions[i as usize][1] < mesh.head_center_y - 0.27)
-        {
-            continue;
-        }
-        let (ab, bc, ca) = (midpoint(a, b), midpoint(b, c), midpoint(c, a));
-        out.triangles
-            .extend([[a, ab, ca], [b, bc, ab], [c, ca, bc], [ab, bc, ca]]);
-    }
-    out
-}
-
 /// A stable, orthographic front / three-quarter / side / back contact sheet.
 pub fn png(mesh: &Mesh, framing: &str) -> Result<Vec<u8>, String> {
     if framing != "body" && framing != "head" {
@@ -81,7 +39,8 @@ pub fn png(mesh: &Mesh, framing: &str) -> Result<Vec<u8>, String> {
     }
     let head = framing == "head";
     let eyes = crate::eyes::fit(mesh);
-    let mut mesh = smooth_preview(mesh, head);
+    let hair = crate::hair::fit(mesh);
+    let mut mesh = crate::surface::refine(mesh);
     let eye_start = mesh.positions.len();
     mesh.positions.extend(eyes.points);
     mesh.normals.extend(eyes.normals);
@@ -91,10 +50,22 @@ pub fn png(mesh: &Mesh, framing: &str) -> Result<Vec<u8>, String> {
             .iter()
             .map(|f| f.map(|a| a + eye_start as u32)),
     );
+    let hair_start = mesh.positions.len();
+    mesh.positions.extend(hair.positions);
+    mesh.normals.extend(hair.normals);
+    mesh.colors.extend(hair.colors);
+    mesh.triangles.extend(
+        hair.triangles
+            .iter()
+            .map(|f| f.map(|i| i + hair_start as u32)),
+    );
     // Baseline asset is meter-scaled, grounded, facing +Z. These are intentionally
     // constants: changing a shape parameter must remain visible at the same scale.
     let (center_y, span) = if head {
-        (mesh.head_center_y, 0.44)
+        (
+            mesh.height_cm as f32 / 100. - 0.122 * mesh.scale as f32,
+            0.44,
+        )
     } else {
         (0.96, 2.10)
     };
@@ -176,17 +147,32 @@ pub fn png(mesh: &Mesh, framing: &str) -> Result<Vec<u8>, String> {
                     let pigment: [f32; 3] = std::array::from_fn(|k| {
                         albedo_a[k] * u + albedo_b[k] * v + albedo_c[k] * w
                     });
+                    if ids[0] >= hair_start {
+                        let gloss = dot(n, half).max(0.).powi(21);
+                        let edge = (1. - n[2].abs()).powi(3) * n[1].max(0.);
+                        shade[i] = pigment.map(|channel| {
+                            channel * (0.50 + 0.58 * diffuse + 0.16 * soft)
+                                + 0.085 * gloss
+                                + 0.16 * edge
+                        });
+                        continue;
+                    }
                     if ids[0] >= eye_start {
                         shade[i] = pigment.map(|channel| channel * (0.77 + 0.23 * diffuse));
                         continue;
                     }
                     let rim = (1.0 - n[2].abs()).powi(3) * (0.35 + 0.65 * n[1].max(0.0));
                     let spec = dot(n, half).max(0.0).powi(32);
-                    let light = 0.43 + 0.48 * diffuse + 0.16 * soft + 0.055 * n[1];
+                    let softness = mesh.look.skin_softness;
+                    let light = 0.46
+                        + 0.46 * diffuse
+                        + 0.15 * soft
+                        + 0.045 * n[1]
+                        + softness * 0.044 * (1. - diffuse);
                     let bounce = (1.0 - light).max(0.);
                     shade[i] = std::array::from_fn(|k| {
-                        pigment[k] * (light + [0.095, 0., -0.03][k] * bounce)
-                            + 0.052 * spec
+                        pigment[k] * (light + [0.13, 0.01, -0.02][k] * bounce)
+                            + (0.035 - 0.017 * softness) * spec
                             + [0.17, 0.16, 0.14][k] * rim
                     });
                 }

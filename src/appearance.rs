@@ -13,6 +13,10 @@ pub struct Look {
     pub skin_tone: f32,
     pub skin_warmth: f32,
     pub lip_tint: f32,
+    pub hair_style: u8,
+    pub hair_volume: f32,
+    pub hair_color: f32,
+    pub skin_softness: f32,
 }
 impl Look {
     pub fn from_values(values: &BTreeMap<String, f64>) -> Self {
@@ -27,6 +31,10 @@ impl Look {
             skin_tone: read("skin_tone"),
             skin_warmth: read("skin_warmth"),
             lip_tint: read("lip_tint"),
+            hair_style: read("hair_style") as u8,
+            hair_volume: read("hair_volume"),
+            hair_color: read("hair_color"),
+            skin_softness: read("skin_softness"),
         }
     }
 }
@@ -74,6 +82,11 @@ pub fn paint([x, y, z]: [f64; 3], look: Look) -> Rgb {
     let crease = lips * spot((h - 188.45) / 1.32, 0.);
     let top_lip = lips * smooth((190. - h) / 5.);
     let shadow = 1. - 0.46 * crease - 0.65 * nostril - 0.065 * under;
+    // Broad warm scattering on the cheeks, cooler temples and a muted chin.
+    // Keep these coefficients attached to the reference face when editing.
+    let veil = (1. - base) * (0.5 + 0.5 * look.skin_softness);
+    let temple = front * spot((x - 58.) / 17., (h - 96.) / 29.);
+    let jaw = front * spot(x / 45., (h - 214.) / 17.);
     let light = (-look.skin_tone).max(0.);
     let deep = look.skin_tone.max(0.);
     let warmth = look.skin_warmth;
@@ -90,6 +103,11 @@ pub fn paint([x, y, z]: [f64; 3], look: Look) -> Rgb {
     ];
     std::array::from_fn(|i| {
         let pigment = tone[i] + rose[i] - socket * [0.110, 0.14, 0.10][i];
-        (shadow * pigment * (1. - base) + jade[i] * base).clamp(0.015, 1.)
+        let scatter = veil
+            * (blush * [0.025, 0.023, 0.031][i]
+                + socket * [0.055, 0.047, 0.035][i]
+                + temple * [-0.028, -0.014, 0.002][i]
+                + jaw * [-0.022, 0.004, 0.025][i]);
+        (shadow * pigment * (1. - base) + jade[i] * base + scatter).clamp(0.015, 1.)
     })
 }

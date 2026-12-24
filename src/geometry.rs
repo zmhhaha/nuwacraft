@@ -320,15 +320,46 @@ impl Pack {
     }
     /// Evaluate absolute parameters. Unspecified values use neutral defaults.
     pub fn shape(&self, values: &BTreeMap<String, f64>) -> Result<Mesh, String> {
+        let p = self.morph_points(values)?;
+        let ground = self
+            .body
+            .iter()
+            .map(|&i| p[i][1])
+            .fold(f64::INFINITY, f64::min);
+        let top = self
+            .body
+            .iter()
+            .map(|&i| p[i][1])
+            .fold(f64::NEG_INFINITY, f64::max);
+        if !ground.is_finite() || !top.is_finite() || top <= ground {
+            return Err("invalid body height".into());
+        }
+        let mut meter_scale =
+            values.get("height_cm").copied().unwrap_or(166.589) / 100.0 / (top - ground);
+        // Preserve bit-exact v0.1 baseline coordinates and GLB payload at neutral scale.
+        if (meter_scale - 0.1).abs() < 1e-14 {
+            meter_scale = 0.1;
+        }
+        self.finish(p, ground, meter_scale, Look::from_values(values))
+    }
+
+    /// Keep the editor in unrounded local coordinates until height is solved.
+    /// Accumulated world-space rounding distorts normals on small facial triangles.
+    pub fn local_positions(&self, values: &BTreeMap<String, f64>) -> Result<Vec<Point>, String> {
+        let points = self.morph_points(values)?;
+        Ok(self
+            .body
+            .iter()
+            .map(|&i| points[i].map(|v| v * 0.1))
+            .collect())
+    }
+    fn morph_points(&self, values: &BTreeMap<String, f64>) -> Result<Vec<Point>, String> {
         for (name, &value) in values {
-            let range = if name == "height_cm" {
-                145.0..=192.0
-            } else {
-                -1.0..=1.0
-            };
+            let (min, max) = crate::params::range(name);
             if !crate::params::KEYS.contains(&name.as_str())
                 || !value.is_finite()
-                || !range.contains(&value)
+                || !(min..=max).contains(&value)
+                || (crate::params::is_discrete(name) && value.fract() != 0.)
             {
                 return Err(format!("invalid shape parameter: {name}"));
             }
@@ -498,25 +529,7 @@ impl Pack {
                 }
             }
         }
-        let ground = self
-            .body
-            .iter()
-            .map(|&i| p[i][1])
-            .fold(f64::INFINITY, f64::min);
-        let top = self
-            .body
-            .iter()
-            .map(|&i| p[i][1])
-            .fold(f64::NEG_INFINITY, f64::max);
-        if !ground.is_finite() || !top.is_finite() || top <= ground {
-            return Err("invalid body height".into());
-        }
-        let mut meter_scale = get("height_cm") / 100.0 / (top - ground);
-        // Preserve bit-exact v0.1 baseline coordinates and GLB payload at neutral scale.
-        if (meter_scale - 0.1).abs() < 1e-14 {
-            meter_scale = 0.1;
-        }
-        self.finish(p, ground, meter_scale, Look::from_values(values))
+        Ok(p)
     }
     fn finish(
         &self,
@@ -679,7 +692,7 @@ mod tests {
         let mut seed = 33u64;
         for sample in 0..80 {
             let mut values = BTreeMap::new();
-            for key in crate::params::KEYS {
+            for key in crate::params::V021_KEYS {
                 seed = seed.wrapping_mul(6364136223846793005).wrapping_add(1);
                 values.insert(
                     key.to_string(),

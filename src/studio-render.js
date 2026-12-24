@@ -8,6 +8,7 @@ function drawMesh(canvas, mesh, angle, head, focus='') {
   if (!ctx) return;
   const positions = mesh.positions, normals = mesh.normals, triangles = mesh.triangles;
   const colors = mesh.colors, eyeStart = mesh.eyeStart ?? Infinity;
+  const hairStart=mesh.hairStart??Infinity, softness=mesh.softness??0;
   const count = positions.length / 3, pixels = width * height;
   let cache = nuwaRasterCache.get(canvas);
   if (!cache || cache.width !== width || cache.height !== height || cache.count !== count) {
@@ -29,12 +30,12 @@ function drawMesh(canvas, mesh, angle, head, focus='') {
   const scale = mesh.scale || 1;
   const bodyHeight = mesh.height || 1.66589;
   // Camera dimensions are absolute world dimensions, never silhouette fitting.
-  const lens={look:[0.133,0.114],skin:[0.229,0.145],eyes:[0.145,0.12],brow:[0.165,0.097],nose:[0.156,0.154],mouth:[0.142,0.192],face:[0.288,0.132]}[focus];
-  const span = lens ? lens[0]*scale : (head ? 0.36*scale : 2.14);
-  const center = head ? bodyHeight - (lens?lens[1]:0.148) * scale : 0.96;
+  const lens={hair:[0.307,0.09],look:[0.133,0.114],skin:[0.229,0.145],eyes:[0.145,0.12],brow:[0.165,0.097],nose:[0.156,0.154],mouth:[0.142,0.192],face:[0.288,0.132]}[focus];
+  const span = lens ? lens[0]*scale : (head ? 0.38*scale : 2.14);
+  const center = head ? bodyHeight - (lens?lens[1]:0.124) * scale : 0.96;
   const zoom = height / span, cx = width * 0.5, cy = height * 0.5;
   for (let i = 0, j = 0; i < positions.length; i += 3, j += 6) {
-    const x = positions[i], z = positions[i + 2] - (lens?0.126:0.05) * scale;
+    const x = positions[i], z = positions[i + 2] - (lens && focus!=='hair'?0.126:0.05) * scale;
     projected[j] = cx + (cosine * x - sine * z) * zoom;
     projected[j + 1] = cy - (positions[i + 1] - center) * zoom;
     projected[j + 2] = sine * x + cosine * z;
@@ -84,7 +85,15 @@ function drawMesh(canvas, mesh, angle, head, focus='') {
         const red=wa*colors[ca]+wb*colors[cb]+wc*colors[cc];
         const green=wa*colors[ca+1]+wb*colors[cb+1]+wc*colors[cc+1];
         const blue=wa*colors[ca+2]+wb*colors[cb+2]+wc*colors[cc+2];
-        if (ocular) {
+        if(triangles[t]>=hairStart){
+          const fill=Math.max(0,0.69*nx+0.12*ny+0.71*nz);
+          const gloss=Math.max(0,-0.267*nx+0.344*ny+0.90*nz)**21;
+          const edge=(1-Math.abs(nz))**3*Math.max(0,ny);
+          const hairLight=0.50+0.58*key+0.16*fill, shine=0.085*gloss+0.16*edge;
+          rgba[offset]=255*(red*hairLight+shine);
+          rgba[offset+1]=255*(green*hairLight+shine);
+          rgba[offset+2]=255*(blue*hairLight+shine);
+        }else if (ocular) {
           const eyeLight=255*(0.77+0.23*key);
           rgba[offset]=red*eyeLight;
           rgba[offset+1]=green*eyeLight;
@@ -94,11 +103,11 @@ function drawMesh(canvas, mesh, angle, head, focus='') {
           const rim = (1-Math.abs(nz))**3 * (0.35 + 0.65*Math.max(0,ny));
           let spec = Math.max(0, -0.267*nx + 0.344*ny + 0.90*nz);
           spec *= spec; spec *= spec; spec *= spec; spec *= spec; spec *= spec;
-          const light = 0.43 + 0.48*key + 0.16*fill + 0.055*ny;
+          const light=0.46+0.46*key+0.15*fill+0.045*ny+softness*0.044*(1-key);
           const bounce = Math.max(0,1-light);
-          rgba[offset] = 255*(red*(light+0.095*bounce)+0.052*spec+0.17*rim);
-          rgba[offset+1] = 255*(green*light+0.052*spec+0.16*rim);
-          rgba[offset+2] = 255*(blue*(light-0.03*bounce)+0.052*spec+0.14*rim);
+          rgba[offset] = 255*(red*(light+0.13*bounce)+(0.035-0.017*softness)*spec+0.17*rim);
+          rgba[offset+1] = 255*(green*(light+0.01*bounce)+(0.035-0.017*softness)*spec+0.16*rim);
+          rgba[offset+2] = 255*(blue*(light-0.02*bounce)+(0.035-0.017*softness)*spec+0.14*rim);
         }
         rgba[offset + 3] = 255;
         surface[pixel] = nz;

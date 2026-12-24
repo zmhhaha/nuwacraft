@@ -1,7 +1,7 @@
 // Node 20+ verifies the offline model against the Rust CLI, without a browser.
 const fs = require('node:fs'),path=require('node:path');
 const assert=require('node:assert/strict'), {execFileSync}=require('node:child_process');
-const qa=path.resolve(__dirname,'../output/qa022');fs.mkdirSync(qa,{recursive:true});
+const qa=path.resolve(__dirname,'../output/qa023');fs.mkdirSync(qa,{recursive:true});
 const binary=path.resolve(process.argv[2]),dir=fs.mkdtempSync(path.join(qa,'studio-'));
 const run=(...args)=>execFileSync(binary,args,{cwd:dir});
 async function test(){
@@ -27,6 +27,8 @@ async function test(){
   };
   const baseGLB=parse(Buffer.from(data.base,'base64'));
   assert.equal(baseGLB.doc.accessors.length,8,'body color accessor added after existing accessors');
+  assert.equal(baseGLB.doc.meshes[0].primitives.length,2);
+  assert.equal(baseGLB.doc.accessors[0].count,13380);
   const pack=data.catalog,base=Object.fromEntries(pack.parameters.map(p=>[p.name,p.default]));
   const card={schema_version:3,evaluator_version:'0.2.1',asset_pack:{id:'mh-reference',digest:data.pack},
     name:'丹枫',locked:['eye_size'],values:Object.fromEntries(data.v021Keys.map(key=>[key,pack.presets[1].values[key]]))};
@@ -34,18 +36,30 @@ async function test(){
   assert.deepEqual(decode(card),{name:card.name,values:{...base,...card.values},locked:card.locked,migrated:true});
   assert.throws(()=>decode({...card,locked:['iris_size']}));
   assert.throws(()=>decode({...card,values:{...card.values,lip_tint:0}}));
-  const current={...card,schema_version:4,evaluator_version:'0.2.2',values:pack.presets[0].values};
-  assert.deepEqual(decode(current).values,current.values);
+  const legacyCards=[
+    {...card,schema_version:1,evaluator_version:'0.1',asset_pack:{id:'mh-reference',digest:'bca0ce43e537e9dc6d50eceb8cbb16ba69fb796065293adfb99dbe8276fb46d5'},values:{shoulder_width:0.2,nose_width:-0.4},locked:['nose_width']},
+    {...card,schema_version:2,evaluator_version:'0.2',asset_pack:{id:'mh-reference',digest:'5ebc57cabe3fbade4a6fdfa581b3b55dab287ce51ebe4e208a1d414f2c1fb797'},values:Object.fromEntries(data.legacyKeys.map(k=>[k,pack.presets[1].values[k]])),locked:['face_width']},
+    card,
+    {...card,schema_version:4,evaluator_version:'0.2.2',values:Object.fromEntries(data.v022Keys.map(k=>[k,pack.presets[1].values[k]]))}
+  ];
+  for(const old of legacyCards)assert.deepEqual(decode(old),{name:old.name,values:{...base,...old.values},locked:old.locked,migrated:true});
+  const current={...card,schema_version:5,evaluator_version:'0.2.3',values:{...base,...pack.presets[0].values}};
+  assert.deepEqual(decode(current),{name:current.name,values:current.values,locked:current.locked,migrated:false});
+  for(const value of [-1,0.5,2.5,4])assert.throws(()=>decode({...current,values:{...current.values,hair_style:value}}));
+  for(const key of ['hair_volume','hair_color','skin_softness'])for(const value of [-1.01,1.01])assert.throws(()=>decode({...current,values:{...current.values,[key]:value}}));
   assert.throws(()=>decode({...current,values:{...current.values,skin_tone:null}}));
   assert.throws(()=>decode({...current,asset_pack:{id:'mh-reference',digest:'unknown'}}));
   const cases=pack.presets.map(p=>({...base,...p.values}));
   cases.push(base);
   const added=['gaze_x','gaze_y','iris_size','iris_hue','brow_thickness','lash_length','skin_tone','skin_warmth','lip_tint'];
   for(const key of added)for(const value of [-1,1])cases.push({...base,[key]:value});
+  for(const style of [1,2,3])for(const volume of [-1,0,1])for(const color of [-1,1])cases.push({...base,hair_style:style,hair_volume:volume,hair_color:color});
+  for(const value of [-1,1])cases.push({...base,skin_softness:value,hair_style:2});
   for(let i=0;i<4;i++){
     const fields={...base,height_cm:[145,192,166.589,181.1][i]};
     for(const [j,key] of Object.keys(fields).entries()){
-      if(key!=='height_cm')fields[key]=i<2?(i===1?1:-1):Math.cos(i+j);
+      if(key==='hair_style')fields[key]=i;
+      else if(key!=='height_cm')fields[key]=i<2?(i===1?1:-1):Math.cos(i+j);
     }
     cases.push(fields);
   }
@@ -58,7 +72,14 @@ async function test(){
     const expected=parse(ref),actual=parse(buf);
     assert.equal(expected.bin.length,actual.bin.length);
     assert.equal(mesh.eyeStart,expected.doc.accessors[0].count);
-    assert.equal(mesh.positions.length/3,mesh.eyeStart+expected.doc.accessors[3].count);
+    assert.equal(mesh.hairStart,mesh.eyeStart+expected.doc.accessors[3].count);
+    assert.equal(mesh.positions.length/3,mesh.hairStart+(fields.hair_style?expected.doc.accessors[8].count:0));
+    assert.equal(expected.doc.meshes[0].primitives.length,fields.hair_style?3:2);
+    assert.equal(actual.doc.meshes[0].primitives.length,fields.hair_style?3:2);
+    assert.deepEqual(actual.doc.meshes[0].primitives.map(p=>({attributes:p.attributes,indices:p.indices})),expected.doc.meshes[0].primitives.map(p=>({attributes:p.attributes,indices:p.indices})));
+    assert.deepEqual(expected.doc.meshes[0].primitives[0].attributes,{POSITION:0,NORMAL:1,COLOR_0:7});
+    assert.deepEqual(expected.doc.meshes[0].primitives[1].attributes,{POSITION:3,NORMAL:4,COLOR_0:5});
+    if(fields.hair_style){assert.deepEqual(expected.doc.meshes[0].primitives[2].attributes,{POSITION:8,NORMAL:9,COLOR_0:10});assert.equal(expected.doc.meshes[0].primitives[2].indices,11);}
     for(const primitive of expected.doc.meshes[0].primitives){
       const index=primitive.attributes.POSITION,a=view(expected,index),b=view(actual,index);
       assert.equal(a.length,b.length);
@@ -74,21 +95,32 @@ async function test(){
       }
     }
     // Topology is fixed; normals and colors change and must match the Rust evaluator.
-    for(const index of [2,6])assert(view(expected,index).equals(view(actual,index)),'index accessor '+index+' differs');
-    for(const index of [1,4,5,7]){
+    for(const index of (fields.hair_style?[2,6,11]:[2,6]))assert(view(expected,index).equals(view(actual,index)),'index accessor '+index+' differs');
+    for(const index of (fields.hair_style?[1,4,5,7,9,10]:[1,4,5,7])){
       const a=view(expected,index),b=view(actual,index);
       assert.equal(a.length,b.length);
       for(let i=0;i<a.length;i+=4){
         const delta=Math.abs(a.readFloatLE(i)-b.readFloatLE(i));
         assert(Number.isFinite(delta),'nonfinite accessor '+index+' at '+i);
-        if(index===1||index===4){if(delta>maxNormal){maxNormal=delta;worstNormal='accessor '+index+' byte '+i+' case '+JSON.stringify(fields);}}
+        if(index===1||index===4||index===9){if(delta>maxNormal){maxNormal=delta;worstNormal='accessor '+index+' byte '+i+' case '+JSON.stringify(fields);}}
         else if(delta>maxColor){maxColor=delta;worstColor='accessor '+index+' byte '+i+' case '+JSON.stringify(fields);}
       }
     }
     const bodyIndices=view(actual,2),eyeIndices=view(actual,6),linearColors=view(actual,5);
     for(let i=0;i<eyeIndices.length;i+=4)assert.equal(mesh.triangles[bodyIndices.length/4+i/4],eyeIndices.readUInt32LE(i)+mesh.eyeStart);
     for(let i=0;i<linearColors.length;i+=4)assert(Math.abs(mesh.colors[mesh.eyeStart*3+i/4]-Math.pow(linearColors.readFloatLE(i),1/2.2))<1e-7);
+    if(fields.hair_style){
+      const hairIndices=view(actual,11);
+      for(let i=0;i<hairIndices.length;i+=4)assert.equal(mesh.triangles[(bodyIndices.length+eyeIndices.length+i)/4],hairIndices.readUInt32LE(i)+mesh.hairStart);
+    }
     if(process.argv[3]&&fields.height_cm===185)fs.writeFileSync(process.argv[3],buf);
+  }
+  const plain=model.shape(base),soft=model.shape({...base,skin_softness:1});
+  assert.equal(plain.eyeStart>13380,true);
+  assert.deepEqual(Array.from(plain.positions.slice(0,13380*3)),Array.from(soft.positions.slice(0,13380*3)));
+  for(const style of [1,2,3]){
+    const hair=model.shape({...base,hair_style:style});
+    assert.deepEqual(Array.from(hair.positions.slice(0,plain.eyeStart*3)),Array.from(plain.positions.slice(0,plain.eyeStart*3)));
   }
   // Exercise ocular vertex colors through the CPU renderer, without a browser.
   const uiStart=html.indexOf('const $=id=>',end);

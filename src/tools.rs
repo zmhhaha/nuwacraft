@@ -13,6 +13,8 @@ fn values() -> Value {
     for key in params::KEYS {
         properties[key] = if key == "height_cm" {
             json!({"type":"number","minimum":145,"maximum":192})
+        } else if params::is_discrete(key) {
+            json!({"type":"integer","minimum":0,"maximum":3})
         } else {
             json!({"type":"number","minimum":-1,"maximum":1})
         };
@@ -40,7 +42,7 @@ fn output(parameters: bool) -> Value {
 /// An unwrapped tools array suitable for the `tools/list` response.
 pub fn list() -> Value {
     let specs=[
-        ("list_parameters","List the installed asset pack, parameter ranges, units, presets and supported views. Optionally filter parameters by group.",object(json!({"pack_id":identifier(),"group":{"type":"string","enum":["face","eyes","brow","nose","mouth","body","look","skin"]}}),&[])),
+        ("list_parameters","List the installed asset pack, parameter ranges, units, presets and supported views. Optionally filter parameters by group.",object(json!({"pack_id":identifier(),"group":{"type":"string","enum":["face","eyes","brow","nose","mouth","body","look","skin","hair"]}}),&[])),
         ("create_character","Create an independent character from defaults or an optional preset, with partial absolute values overriding that preset.",object(json!({"pack_id":identifier(),"name":{"type":"string","minLength":1,"maxLength":80},"preset":preset(),"values":values()}),&["pack_id","name"])),
         ("get_character","Read the current character revision, parameters, locks and measurements.",object(json!({"character_id":identifier()}),&["character_id"])),
         ("edit_character","Atomically apply an optional preset, override it with partial absolute values, and optionally replace locks at an expected revision. Unlock parameters in a separate edit before changing them.",object(json!({"character_id":identifier(),"if_revision":revision(),"preset":preset(),"values":values(),"locked":{"type":"array","items":{"type":"string","enum":params::KEYS.as_slice()},"uniqueItems":true,"maxItems":params::KEYS.len()}}),&["character_id","if_revision","values"])),
@@ -227,13 +229,10 @@ mod tests {
     }
 
     #[test]
-    fn all_v022_parameters_and_presets_share_the_declared_contract() {
+    fn all_v023_parameters_and_presets_share_the_declared_contract() {
         for key in params::KEYS {
-            let bounds = if key == "height_cm" {
-                [145., 192.]
-            } else {
-                [-1., 1.]
-            };
+            let (min, max) = params::range(key);
+            let bounds = [min, max];
             for value in bounds {
                 let args = json!({"character_id":"c1","if_revision":1,"values":{key:value},"locked":[key]});
                 validate("edit_character", &args).unwrap();
@@ -246,6 +245,21 @@ mod tests {
                 .is_err());
             }
         }
+        for value in [0., 1., 2., 3.] {
+            validate(
+                "edit_character",
+                &json!({"character_id":"c1","if_revision":1,"values":{"hair_style":value}}),
+            )
+            .unwrap();
+        }
+        for value in [-1., 0.5, 3.01] {
+            assert!(validate(
+                "edit_character",
+                &json!({"character_id":"c1","if_revision":1,"values":{"hair_style":value}})
+            )
+            .is_err());
+        }
+        assert_eq!(values()["properties"]["hair_style"]["type"], "integer");
         for id in params::PRESETS {
             validate(
                 "create_character",
@@ -271,7 +285,7 @@ mod tests {
     fn group_filter_is_optional_and_only_on_list_parameters() {
         validate("list_parameters", &json!({})).unwrap();
         for group in [
-            "face", "eyes", "brow", "nose", "mouth", "body", "look", "skin",
+            "face", "eyes", "brow", "nose", "mouth", "body", "look", "skin", "hair",
         ] {
             validate("list_parameters", &json!({"group":group})).unwrap();
             validate(
@@ -306,7 +320,7 @@ mod tests {
                 .as_object()
                 .unwrap()
                 .len(),
-            59
+            63
         );
     }
 }

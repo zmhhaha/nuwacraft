@@ -56,18 +56,35 @@ impl Buffers {
     }
 }
 pub fn export(mesh: &Mesh) -> Vec<u8> {
+    encode(mesh, &crate::surface::refine(mesh))
+}
+/// Editable source topology for the offline evaluator.
+pub fn template(mesh: &Mesh) -> Vec<u8> {
+    encode(mesh, mesh)
+}
+fn encode(mesh: &Mesh, body: &Mesh) -> Vec<u8> {
     let mut b = Buffers::default();
-    let positions = b.vectors("POSITION", &mesh.positions);
-    let normals = b.vectors("NORMAL", &mesh.normals);
-    let indices = b.indices(&mesh.triangles);
+    let positions = b.vectors("POSITION", &body.positions);
+    let normals = b.vectors("NORMAL", &body.normals);
+    let indices = b.indices(&body.triangles);
     let details = crate::eyes::fit(mesh);
     let detail_positions = b.vectors("POSITION", &details.points);
     let detail_normals = b.vectors("NORMAL", &details.normals);
     let detail_colors = b.vectors("COLOR_0", &details.colors);
     let detail_indices = b.indices(&details.triangles);
-    let colors = b.vectors("COLOR_0", &mesh.colors);
+    let colors = b.vectors("COLOR_0", &body.colors);
+    let hair = crate::hair::fit(mesh);
+    let extra = if !hair.positions.is_empty() {
+        let p = b.vectors("POSITION", &hair.positions);
+        let n = b.vectors("NORMAL", &hair.normals);
+        let c = b.vectors("COLOR_0", &hair.colors);
+        let i = b.indices(&hair.triangles);
+        Some(json!({"attributes":{"POSITION":p,"NORMAL":n,"COLOR_0":c},"indices":i,"material":2}))
+    } else {
+        None
+    };
     let mut bin = b.bin;
-    let doc = json!({
+    let mut doc = json!({
         "asset":{"version":"2.0","generator":concat!("NuwaCraft v",env!("CARGO_PKG_VERSION"))},
         "scene":0, "scenes":[{"nodes":[0]}], "nodes":[{"mesh":0,"name":"NuwaCraft body"}],
         "meshes":[{"primitives":[
@@ -80,6 +97,13 @@ pub fn export(mesh: &Mesh) -> Vec<u8> {
         ],
         "buffers":[{"byteLength":bin.len()}], "bufferViews":b.views,"accessors":b.accessors
     });
+    if let Some(primitive) = extra {
+        doc["meshes"][0]["primitives"]
+            .as_array_mut()
+            .unwrap()
+            .push(primitive);
+        doc["materials"].as_array_mut().unwrap().push(json!({"name":"Sculpted hair","doubleSided":true,"pbrMetallicRoughness":{"metallicFactor":0.0,"roughnessFactor":0.52}}));
+    }
     let mut json = serde_json::to_vec(&doc).expect("finite evaluated mesh");
     while json.len() % 4 != 0 {
         json.push(b' ');
@@ -116,7 +140,7 @@ mod tests {
         );
         let len = u32::from_le_bytes(data[12..16].try_into().unwrap()) as usize;
         let doc: serde_json::Value = serde_json::from_slice(&data[20..20 + len]).unwrap();
-        assert_eq!(doc["accessors"][0]["count"], 13380);
+        assert!(doc["accessors"][0]["count"].as_u64().unwrap() > 13380);
         assert!(doc.get("skins").is_none());
         for primitive in doc["meshes"][0]["primitives"].as_array().unwrap() {
             let attrs = &primitive["attributes"];

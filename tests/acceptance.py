@@ -14,11 +14,12 @@ from urllib.request import url2pathname
 
 
 BINARY = pathlib.Path(sys.argv.pop(1)).resolve() if len(sys.argv) > 1 else None
-QA_DIR = pathlib.Path(__file__).resolve().parent.parent / "output" / "qa022"
+QA_DIR = pathlib.Path(__file__).resolve().parent.parent / "output" / "qa023"
 QA_DIR.mkdir(parents=True, exist_ok=True)
 tempfile.tempdir = str(QA_DIR)
 OLD_KEYS = "face_shape face_width cheeks eye_spacing jaw_width chin_depth nose_width nose_depth mouth_width height_cm shoulder_width arm_length leg_length eye_size eye_y eye_opening eye_inner eye_outer eyelid_height eyelid_curve eye_bag eye_bag_height brow_height brow_depth brow_angle temple forehead_depth cheekbones cheek_volume cheek_height chin_height chin_cleft jaw_depth nose_tip_angle nose_tip_width nose_flare nostril_width nostril_angle nose_bridge nose_height nose_length mouth_y mouth_depth lip_upper lip_lower mouth_corners cupid_bow cupid_width philtrum ear_size".split()
 NEW_KEYS = "gaze_x gaze_y iris_size iris_hue brow_thickness lash_length skin_tone skin_warmth lip_tint".split()
+V023_KEYS = "hair_style hair_volume hair_color skin_softness".split()
 PACK_DIGEST = "cc06e51f227b2d5dd06f66806dcbf3314bfd49536348849e3c3f3b4b80124a02"
 
 
@@ -148,7 +149,7 @@ class Acceptance(unittest.TestCase):
         }
         old_keys = set().union(*groups.values())
         self.assertEqual(len(old_keys), 50)
-        all_keys = old_keys | set(NEW_KEYS)
+        all_keys = old_keys | set(NEW_KEYS) | set(V023_KEYS)
         with tempfile.TemporaryDirectory(prefix="nuwacraft-v021-") as tmp:
             root = pathlib.Path(tmp).resolve()
             client = Client(BINARY, root)
@@ -156,13 +157,17 @@ class Acceptance(unittest.TestCase):
                 listing = client.ok("list_parameters", pack_id="mh-reference")
                 all_params = {p["name"]: p for p in listing["parameters"]}
                 self.assertEqual(set(all_params), all_keys)
-                self.assertEqual([p["name"] for p in listing["parameters"]], OLD_KEYS + NEW_KEYS)
+                self.assertEqual([p["name"] for p in listing["parameters"]], OLD_KEYS + NEW_KEYS + V023_KEYS)
                 self.assertEqual(listing["digest"], PACK_DIGEST)
                 for key in NEW_KEYS:
                     p = all_params[key]
                     self.assertEqual((p["min"], p["max"], p["default"]), (-1, 1, 0), key)
                     self.assertEqual(p["group"], "look" if key in NEW_KEYS[:6] else "skin")
-                for group, keys in (("look", NEW_KEYS[:6]), ("skin", NEW_KEYS[6:])):
+                for key in V023_KEYS:
+                    p = all_params[key]
+                    self.assertEqual((p["min"], p["max"], p["default"]), (0, 3, 0) if key == "hair_style" else (-1, 1, 0), key)
+                    self.assertEqual(p["group"], "skin" if key == "skin_softness" else "hair")
+                for group, keys in (("look", NEW_KEYS[:6]), ("skin", NEW_KEYS[6:] + ["skin_softness"]), ("hair", V023_KEYS[:3])):
                     result = client.ok("list_parameters", pack_id="mh-reference", group=group)
                     self.assertEqual([p["name"] for p in result["parameters"]], keys)
                 for group, expected in groups.items():
@@ -212,8 +217,8 @@ class Acceptance(unittest.TestCase):
                 saved = client.ok("save_character", character_id=cid, revision=get()["revision"])
                 cards = root / "cards"
                 card = json.loads((cards / (saved["card_id"] + ".json")).read_bytes())
-                self.assertEqual(card["schema_version"], 4)
-                self.assertEqual(card["evaluator_version"], "0.2.2")
+                self.assertEqual(card["schema_version"], 5)
+                self.assertEqual(card["evaluator_version"], "0.2.3")
                 self.assertEqual(card["asset_pack"]["digest"], PACK_DIGEST)
                 self.assertEqual(set(card["values"]), all_keys)
                 source = pathlib.Path(__file__).resolve().parent.parent / "docs" / "samples" / "card.json"
@@ -227,7 +232,10 @@ class Acceptance(unittest.TestCase):
                 legacy03 = dict(card, schema_version=3, evaluator_version="0.2.1",
                                 values={k: card["values"][k] for k in OLD_KEYS}, locked=["face_width"])
                 legacy03["values"].update(face_width=0.4, brow_angle=-0.3)
-                for label, old in (("v01", legacy01), ("v02", legacy02), ("v021", legacy03)):
+                legacy04 = dict(card, schema_version=4, evaluator_version="0.2.2",
+                                values={k: card["values"][k] for k in OLD_KEYS + NEW_KEYS}, locked=["face_width"])
+                legacy04["values"].update(face_width=0.4, iris_hue=-0.3)
+                for label, old in (("v01", legacy01), ("v02", legacy02), ("v021", legacy03), ("v022", legacy04)):
                     path = cards / (label + ".json")
                     raw = json.dumps(old, ensure_ascii=False).encode("utf-8")
                     path.write_bytes(raw)
@@ -244,6 +252,78 @@ class Acceptance(unittest.TestCase):
                     equivalent = client.ok("create_character", pack_id="mh-reference", name="migration comparison", values=old["values"])
                     cid = equivalent["character_id"]
                     self.assertEqual(positions(), migrated_geometry, label)
+            finally:
+                client.close()
+
+    def test_v023_hair_and_softness(self):
+        with tempfile.TemporaryDirectory(prefix="nuwacraft-v023-") as tmp:
+            root = pathlib.Path(tmp).resolve()
+            client = Client(BINARY, root)
+            try:
+                state = client.ok("create_character", pack_id="mh-reference", name="v023")
+                cid = state["character_id"]
+                def get():
+                    return client.ok("get_character", character_id=cid)
+                def edit(values):
+                    return client.ok("edit_character", character_id=cid, if_revision=get()["revision"], values=values)
+                def export():
+                    result = client.ok("export_character", character_id=cid, revision=get()["revision"], format="glb")
+                    uri = urlsplit(result["uri"])
+                    self.assertEqual(uri.scheme, "file")
+                    path = pathlib.Path(url2pathname(uri.path)).resolve()
+                    self.assertTrue(path.is_relative_to(root))
+                    doc, read = glb_accessors(path.read_bytes())
+                    prim = doc["meshes"][0]["primitives"]
+                    self.assertEqual(prim[0]["attributes"], {"POSITION": 0, "NORMAL": 1, "COLOR_0": 7})
+                    self.assertEqual(prim[0]["indices"], 2)
+                    self.assertEqual(prim[1]["attributes"], {"POSITION": 3, "NORMAL": 4, "COLOR_0": 5})
+                    self.assertEqual(prim[1]["indices"], 6)
+                    return doc, read
+                for key in V023_KEYS:
+                    self.assertEqual(state["values"][key], 0)
+                for invalid in ({"hair_style": -1}, {"hair_style": 4}, {"hair_style": 0.5},
+                                {"hair_style": 2.5}, {"hair_volume": 1.01},
+                                {"hair_color": -1.01}, {"skin_softness": 1.01}):
+                    before = get()
+                    client.error("edit_character", character_id=cid, if_revision=before["revision"], values=invalid)
+                    self.assertEqual(get(), before)
+                doc, read = export()
+                self.assertEqual(len(doc["meshes"][0]["primitives"]), 2)
+                body, eyes = read(0), read(3)
+                self.assertGreater(len(body), 13380)
+                for style in (1, 2, 3):
+                    edit({"hair_style": style})
+                    doc, read = export()
+                    prim = doc["meshes"][0]["primitives"]
+                    self.assertEqual(len(prim), 3)
+                    self.assertEqual(prim[2]["attributes"], {"POSITION": 8, "NORMAL": 9, "COLOR_0": 10})
+                    self.assertEqual(prim[2]["indices"], 11)
+                    self.assertTrue(read(8))
+                    self.assertEqual(read(0), body)
+                    self.assertEqual(read(3), eyes)
+                    hair = read(8)
+                    edit({"hair_volume": 1})
+                    _, read = export()
+                    self.assertNotEqual(read(8), hair)
+                    self.assertEqual(read(0), body)
+                    edit({"hair_volume": 0, "hair_color": -1})
+                    _, read = export()
+                    low_color = read(10)
+                    edit({"hair_color": 1})
+                    _, read = export()
+                    self.assertNotEqual(read(10), low_color)
+                    self.assertEqual(read(0), body)
+                    edit({"hair_color": 0})
+                edit({"hair_style": 0, "skin_softness": -1})
+                _, read = export()
+                low_pos, low_norm, low_color = read(0), read(1), read(7)
+                edit({"skin_softness": 1})
+                _, read = export()
+                high_pos = read(0)
+                self.assertEqual(low_pos[:13380], body[:13380])
+                self.assertEqual(high_pos[:13380], body[:13380])
+                self.assertNotEqual(low_norm, read(1))
+                self.assertNotEqual(low_color, read(7))
             finally:
                 client.close()
 
@@ -383,13 +463,14 @@ class Acceptance(unittest.TestCase):
 
                 cid = neutral["character_id"]
                 edit(cid, {"shoulder_width": 0.2, "arm_length": 0.3, "leg_length": -0.3, "height_cm": 170})
+                edit(cid, {"hair_style": 2, "hair_volume": 0.4, "hair_color": -0.5})
                 for preset in ("willow_face", "ember_face", "stone_face"):
                     before = get(cid)
                     old_points = positions(cid)
                     edit(cid, {}, preset=preset)
                     after = get(cid)
                     new_points = positions(cid)
-                    for key in body_parameters:
+                    for key in body_parameters | set(V023_KEYS[:3]):
                         self.assertEqual(after["values"][key], before["values"][key], (preset, key))
                     self.assertEqual(len(old_points), len(new_points))
                     low = min(p[1] for p in old_points)
@@ -401,6 +482,7 @@ class Acceptance(unittest.TestCase):
                         for x, y in zip(a, b):
                             self.assertAlmostEqual(x, y, delta=0.00001, msg=preset)
 
+                edit(cid, {"hair_style": 0})
                 for leg in (-1, 0, 1):
                     edit(cid, {"height_cm": 175, "leg_length": leg})
                     state = get(cid)
