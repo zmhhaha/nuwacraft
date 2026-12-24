@@ -36,3 +36,9 @@ NuwaCraft 是一个面向 AI 助手的三维捏人引擎设计。目标是让助
 | [开发顺序与验收](docs/roadmap.md) | 首版边界、回归样例以及后续扩展条件 |
 
 欢迎在 [Issues](https://github.com/zmhhaha/nuwacraft/issues) 提出想捏的角色或操作。最有帮助的反馈会说明希望改变什么、哪些特征应保持不动，以及从哪个角度最容易看出差别。
+
+## 代码与资产许可
+
+NuwaCraft 自研代码采用 [Apache-2.0](LICENSE)。首批选用的 7 个 MakeHuman 数据文件沿用 [CC0-1.0](https://github.com/makehumancommunity/makehuman/blob/a8bc2d54ff0ac92e78ff71431b1023eda42bf482/LICENSE.ASSETS.md)，可修改、再分发和商用。当前仓库提供[来源与校验值](docs/makehuman-sources.json)和测量图，未打包模型原文件。
+
+新增的服装、发型、动作等资产需逐项核对授权。详见[许可边界](docs/assets.md#许可边界)。

@@ -49,6 +49,17 @@
 
 ## 许可边界
 
-[MakeHuman 上游许可 B、C 节](https://github.com/makehumancommunity/makehuman/blob/a8bc2d54ff0ac92e78ff71431b1023eda42bf482/LICENSE.md)将应用程序代码和随附美术资产分开授权。应用程序代码、着色器和界面图标受 AGPL 条款约束。上游明确列出的随附基础网格、形变和服饰等资产采用 CC0 1.0。计划独立实现加载、形变和导出逻辑。
+**自研代码采用 [Apache-2.0](../LICENSE)。** NuwaCraft 将独立实现资产加载、形变、骨骼与蒙皮、预览、导出和 MCP 服务。[MakeHuman 上游许可 B、C、D 节](https://github.com/makehumancommunity/makehuman/blob/a8bc2d54ff0ac92e78ff71431b1023eda42bf482/LICENSE.md)区分程序、随附资产和输出。MakeHuman 的程序代码、着色器和界面图标受 AGPL-3.0-or-later 约束，均未纳入本项目。
 
-第三方衣服、发型、材质和动作逐项核查授权。角色卡默认只引用资源标识。若某项资源不允许再分发，应在导出前提示限制。NuwaCraft 自身的代码许可证在首次代码发布前单独确定。
+**首批 7 个数据文件沿用 [CC0-1.0](https://github.com/makehumancommunity/makehuman/blob/a8bc2d54ff0ac92e78ff71431b1023eda42bf482/LICENSE.ASSETS.md)。** 这些文件可修改、转换格式、再分发和商用。单独使用这些数据不会要求独立编写的引擎采用 AGPL。
+
+| 核验对象 | 许可声明的位置 |
+| --- | --- |
+| 基础网格和 4 份肩宽、鼻宽形变文件 | 各文件第 3 行明确声明于 2020 年 9 月以 CC0 发布 |
+| 默认骨架与蒙皮权重 | 两个 JSON 文件的 `license` 字段均为 `CC0` |
+
+[上游来源清单](makehuman-sources.json)记录固定提交、原始文件地址、版权信息、许可证和 SHA-256。保留这些信息是为了追溯来源，CC0 本身不要求署名。复核时直接对下载的原始字节计算 SHA-256，避免编辑器或 Git 转换换行符。资产包若转换了格式，另记转换后文件的摘要。
+
+本仓库未分发这 7 个原文件。[肩宽测量图](shoulders.png)由项目根据基础网格、两份肩宽形变和默认骨架的关节定义生成。
+
+**其他资产逐项核验。** 新增自制资产时单独声明许可。引入社区服装、发型、材质或动作时，先核对修改、商用、署名和再分发条件。角色卡默认只引用资源标识。若资产不允许随模型再分发，导出时应指出受限资源并提供排除选项。
