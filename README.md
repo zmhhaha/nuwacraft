@@ -31,6 +31,7 @@ NuwaCraft 是一个面向 AI 助手的三维捏人引擎设计。目标是让助
 | 文档 | 解决的问题 |
 | --- | --- |
 | [系统架构](docs/architecture.md) | 如何在独立进程中计算形变、更新关节并复用同一份场景 |
+| [动作编排、NuwaCraft 与 InkPose 的分工](docs/scene-handoff.md) | 从一次弓步冲拳看姿态求解、镜头传递与 SVG 绘制 |
 | [人体资产与测量记录](docs/assets.md) | 哪些数据可以复用，如何验证形变与骨架兼容 |
 | [MCP 工具与角色卡](docs/mcp.md) | AI 如何发现参数、编辑、看图、保存和导出 |
 | [开发顺序与验收](docs/roadmap.md) | 首版边界、回归样例以及后续扩展条件 |
