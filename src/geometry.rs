@@ -29,6 +29,8 @@ struct Morph {
 }
 #[derive(Clone, Debug)]
 pub struct Mesh {
+    /// Complete evaluated source including non-rendered joint helpers.
+    pub source: Vec<[f32; 3]>,
     pub look: Look,
     pub colors: Vec<[f32; 3]>,
     pub positions: Vec<[f32; 3]>,
@@ -347,11 +349,10 @@ impl Pack {
     /// Accumulated world-space rounding distorts normals on small facial triangles.
     pub fn local_positions(&self, values: &BTreeMap<String, f64>) -> Result<Vec<Point>, String> {
         let points = self.morph_points(values)?;
-        Ok(self
-            .body
-            .iter()
-            .map(|&i| points[i].map(|v| v * 0.1))
-            .collect())
+        Ok(points.into_iter().map(|p| p.map(|v| v * 0.1)).collect())
+    }
+    pub fn body_ids(&self) -> &[usize] {
+        &self.body
     }
     fn morph_points(&self, values: &BTreeMap<String, f64>) -> Result<Vec<Point>, String> {
         for (name, &value) in values {
@@ -593,6 +594,16 @@ impl Pack {
         let scale = meter_scale / 0.1;
         let head_center_y = (height_cm / 100.0 - 0.14089 * scale) as f32;
         Ok(Mesh {
+            source: p
+                .iter()
+                .map(|q| {
+                    [
+                        (q[0] * meter_scale) as f32,
+                        ((q[1] - ground) * meter_scale) as f32,
+                        (q[2] * meter_scale) as f32,
+                    ]
+                })
+                .collect(),
             look,
             colors: self
                 .body

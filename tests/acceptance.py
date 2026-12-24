@@ -20,6 +20,7 @@ tempfile.tempdir = str(QA_DIR)
 OLD_KEYS = "face_shape face_width cheeks eye_spacing jaw_width chin_depth nose_width nose_depth mouth_width height_cm shoulder_width arm_length leg_length eye_size eye_y eye_opening eye_inner eye_outer eyelid_height eyelid_curve eye_bag eye_bag_height brow_height brow_depth brow_angle temple forehead_depth cheekbones cheek_volume cheek_height chin_height chin_cleft jaw_depth nose_tip_angle nose_tip_width nose_flare nostril_width nostril_angle nose_bridge nose_height nose_length mouth_y mouth_depth lip_upper lip_lower mouth_corners cupid_bow cupid_width philtrum ear_size".split()
 NEW_KEYS = "gaze_x gaze_y iris_size iris_hue brow_thickness lash_length skin_tone skin_warmth lip_tint".split()
 V023_KEYS = "hair_style hair_volume hair_color skin_softness".split()
+ACTION_KEYS = "blink jaw_open smile brow_mood pose pose_amount outfit cloth_color".split()
 PACK_DIGEST = "cc06e51f227b2d5dd06f66806dcbf3314bfd49536348849e3c3f3b4b80124a02"
 
 
@@ -149,7 +150,7 @@ class Acceptance(unittest.TestCase):
         }
         old_keys = set().union(*groups.values())
         self.assertEqual(len(old_keys), 50)
-        all_keys = old_keys | set(NEW_KEYS) | set(V023_KEYS)
+        all_keys = old_keys | set(NEW_KEYS) | set(V023_KEYS) | set(ACTION_KEYS)
         with tempfile.TemporaryDirectory(prefix="nuwacraft-v021-") as tmp:
             root = pathlib.Path(tmp).resolve()
             client = Client(BINARY, root)
@@ -157,7 +158,7 @@ class Acceptance(unittest.TestCase):
                 listing = client.ok("list_parameters", pack_id="mh-reference")
                 all_params = {p["name"]: p for p in listing["parameters"]}
                 self.assertEqual(set(all_params), all_keys)
-                self.assertEqual([p["name"] for p in listing["parameters"]], OLD_KEYS + NEW_KEYS + V023_KEYS)
+                self.assertEqual([p["name"] for p in listing["parameters"]], OLD_KEYS + NEW_KEYS + V023_KEYS + ACTION_KEYS)
                 self.assertEqual(listing["digest"], PACK_DIGEST)
                 for key in NEW_KEYS:
                     p = all_params[key]
@@ -217,8 +218,8 @@ class Acceptance(unittest.TestCase):
                 saved = client.ok("save_character", character_id=cid, revision=get()["revision"])
                 cards = root / "cards"
                 card = json.loads((cards / (saved["card_id"] + ".json")).read_bytes())
-                self.assertEqual(card["schema_version"], 5)
-                self.assertEqual(card["evaluator_version"], "0.2.3")
+                self.assertEqual(card["schema_version"], 6)
+                self.assertEqual(card["evaluator_version"], "0.5.0")
                 self.assertEqual(card["asset_pack"]["digest"], PACK_DIGEST)
                 self.assertEqual(set(card["values"]), all_keys)
                 source = pathlib.Path(__file__).resolve().parent.parent / "docs" / "samples" / "card.json"
@@ -235,7 +236,8 @@ class Acceptance(unittest.TestCase):
                 legacy04 = dict(card, schema_version=4, evaluator_version="0.2.2",
                                 values={k: card["values"][k] for k in OLD_KEYS + NEW_KEYS}, locked=["face_width"])
                 legacy04["values"].update(face_width=0.4, iris_hue=-0.3)
-                for label, old in (("v01", legacy01), ("v02", legacy02), ("v021", legacy03), ("v022", legacy04)):
+                legacy05 = dict(card, schema_version=5, evaluator_version="0.2.3", values={k: card["values"][k] for k in OLD_KEYS + NEW_KEYS + V023_KEYS}, locked=["hair_style"])
+                for label, old in (("v01", legacy01), ("v02", legacy02), ("v021", legacy03), ("v022", legacy04), ("v023", legacy05)):
                     path = cards / (label + ".json")
                     raw = json.dumps(old, ensure_ascii=False).encode("utf-8")
                     path.write_bytes(raw)
@@ -252,6 +254,61 @@ class Acceptance(unittest.TestCase):
                     equivalent = client.ok("create_character", pack_id="mh-reference", name="migration comparison", values=old["values"])
                     cid = equivalent["character_id"]
                     self.assertEqual(positions(), migrated_geometry, label)
+            finally:
+                client.close()
+
+    def test_v05_action_skin_and_animation(self):
+        with tempfile.TemporaryDirectory(prefix="nuwacraft-v05-") as tmp:
+            root = pathlib.Path(tmp).resolve()
+            client = Client(BINARY, root)
+            try:
+                state = client.ok("create_character", pack_id="mh-reference", name="v05")
+                cid = state["character_id"]
+                def get():
+                    return client.ok("get_character", character_id=cid)
+                def edit(values):
+                    return client.ok("edit_character", character_id=cid, if_revision=get()["revision"], values=values)
+                def export():
+                    result = client.ok("export_character", character_id=cid, revision=get()["revision"], format="glb")
+                    return glb_accessors(pathlib.Path(url2pathname(urlsplit(result["uri"]).path)).read_bytes())
+                self.assertEqual(state["values"]["pose_amount"], 1)
+                for values in ({"pose": -1}, {"pose": 7}, {"pose": 0.5}, {"outfit": 3}, {"outfit": 0.5}, {"blink": -0.1}, {"jaw_open": 1.1}, {"pose_amount": 1.1}, {"smile": -1.1}, {"brow_mood": 1.1}, {"cloth_color": 1.1}):
+                    before = get()
+                    client.error("edit_character", character_id=cid, if_revision=before["revision"], values=values)
+                    self.assertEqual(get(), before)
+                neutral, read = export()
+                self.assertEqual(len(neutral["skins"][0]["joints"]), 163)
+                self.assertEqual(len(neutral["nodes"]), 165)
+                self.assertEqual(len(neutral["cameras"]), 1)
+                self.assertNotIn("animations", neutral)
+                self.assertEqual(neutral["extras"]["nuwacraft"]["version"], "0.5.0")
+                for prim in neutral["meshes"][0]["primitives"]:
+                    a = prim["attributes"]
+                    self.assertTrue({"POSITION", "NORMAL", "COLOR_0", "JOINTS_0", "WEIGHTS_0"} <= a.keys())
+                    for key in ("NORMAL", "COLOR_0", "JOINTS_0", "WEIGHTS_0"):
+                        self.assertEqual(neutral["accessors"][a[key]]["count"], neutral["accessors"][a["POSITION"]]["count"])
+                for key in ("blink", "jaw_open", "smile", "brow_mood"):
+                    edit({key: 1})
+                    doc, changed = export()
+                    self.assertNotEqual(changed(0), read(0), key)
+                    edit({key: 0})
+                for outfit in (1, 2):
+                    edit({"outfit": outfit})
+                    doc, _ = export()
+                    self.assertEqual(len(doc["meshes"][0]["primitives"]), 3)
+                    self.assertEqual(doc["materials"][-1]["name"], "garment")
+                edit({"outfit": 1, "hair_style": 1, "pose": 4})
+                doc, _ = export()
+                self.assertEqual(len(doc["meshes"][0]["primitives"]), 4)
+                self.assertEqual(doc["extras"]["nuwacraft"]["pose"], 4)
+                animation = doc["animations"][0]
+                self.assertEqual(len(animation["channels"]), 326)
+                for sampler in animation["samplers"]:
+                    self.assertEqual(doc["accessors"][sampler["input"]]["count"], 18)
+                    self.assertEqual(doc["accessors"][sampler["output"]]["count"], 18)
+                edit({"pose_amount": 0})
+                doc, _ = export()
+                self.assertNotIn("animations", doc)
             finally:
                 client.close()
 
@@ -274,9 +331,11 @@ class Acceptance(unittest.TestCase):
                     self.assertTrue(path.is_relative_to(root))
                     doc, read = glb_accessors(path.read_bytes())
                     prim = doc["meshes"][0]["primitives"]
-                    self.assertEqual(prim[0]["attributes"], {"POSITION": 0, "NORMAL": 1, "COLOR_0": 7})
+                    self.assertEqual({k: v for k, v in prim[0]["attributes"].items() if k not in ("JOINTS_0", "WEIGHTS_0")}, {"POSITION": 0, "NORMAL": 1, "COLOR_0": 7})
+                    self.assertTrue({"JOINTS_0", "WEIGHTS_0"} <= prim[0]["attributes"].keys())
                     self.assertEqual(prim[0]["indices"], 2)
-                    self.assertEqual(prim[1]["attributes"], {"POSITION": 3, "NORMAL": 4, "COLOR_0": 5})
+                    self.assertEqual({k: v for k, v in prim[1]["attributes"].items() if k not in ("JOINTS_0", "WEIGHTS_0")}, {"POSITION": 3, "NORMAL": 4, "COLOR_0": 5})
+                    self.assertTrue({"JOINTS_0", "WEIGHTS_0"} <= prim[1]["attributes"].keys())
                     self.assertEqual(prim[1]["indices"], 6)
                     return doc, read
                 for key in V023_KEYS:
@@ -296,7 +355,8 @@ class Acceptance(unittest.TestCase):
                     doc, read = export()
                     prim = doc["meshes"][0]["primitives"]
                     self.assertEqual(len(prim), 3)
-                    self.assertEqual(prim[2]["attributes"], {"POSITION": 8, "NORMAL": 9, "COLOR_0": 10})
+                    self.assertEqual({k: v for k, v in prim[2]["attributes"].items() if k not in ("JOINTS_0", "WEIGHTS_0")}, {"POSITION": 8, "NORMAL": 9, "COLOR_0": 10})
+                    self.assertTrue({"JOINTS_0", "WEIGHTS_0"} <= prim[2]["attributes"].keys())
                     self.assertEqual(prim[2]["indices"], 11)
                     self.assertTrue(read(8))
                     self.assertEqual(read(0), body)
@@ -350,9 +410,11 @@ class Acceptance(unittest.TestCase):
                         doc, read = export()
                         primitives = doc["meshes"][0]["primitives"]
                         self.assertEqual(len(primitives), 2)
-                        self.assertEqual(primitives[0]["attributes"], {"POSITION": 0, "NORMAL": 1, "COLOR_0": 7})
+                        self.assertEqual({k: v for k, v in primitives[0]["attributes"].items() if k not in ("JOINTS_0", "WEIGHTS_0")}, {"POSITION": 0, "NORMAL": 1, "COLOR_0": 7})
+                        self.assertTrue({"JOINTS_0", "WEIGHTS_0"} <= primitives[0]["attributes"].keys())
                         self.assertEqual(primitives[0]["indices"], 2)
-                        self.assertEqual(primitives[1]["attributes"], {"POSITION": 3, "NORMAL": 4, "COLOR_0": 5})
+                        self.assertEqual({k: v for k, v in primitives[1]["attributes"].items() if k not in ("JOINTS_0", "WEIGHTS_0")}, {"POSITION": 3, "NORMAL": 4, "COLOR_0": 5})
+                        self.assertTrue({"JOINTS_0", "WEIGHTS_0"} <= primitives[1]["attributes"].keys())
                         self.assertEqual(primitives[1]["indices"], 6)
                         samples.append([read(i) for i in (0, 3, 4, 5, 7)])
                     low, high = samples

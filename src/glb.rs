@@ -1,4 +1,4 @@
-//! Self-contained glTF 2.0 with a fixed body primitive and fitted facial details.
+//! glTF 2.0 skin, orthographic camera and sampled skeletal motion.
 use crate::geometry::Mesh;
 use serde_json::{json, Value};
 
@@ -14,6 +14,9 @@ impl Buffers {
         self.views.push(json!({
             "buffer":0, "byteOffset":offset, "byteLength":self.bin.len()-offset, "target":target
         }));
+        if target == 0 {
+            self.views[index].as_object_mut().unwrap().remove("target");
+        }
         accessor["bufferView"] = json!(index);
         self.accessors.push(accessor);
         index
@@ -55,55 +58,158 @@ impl Buffers {
         )
     }
 }
+
+impl Buffers {
+    fn floats<const N: usize>(&mut self, values: &[[f32; N]], kind: &str, target: u32) -> usize {
+        let start = self.bin.len();
+        for v in values.iter().flatten() {
+            self.bin.extend(v.to_le_bytes());
+        }
+        self.view(
+            start,
+            target,
+            json!({"componentType":5126,"count":values.len(),"type":kind}),
+        )
+    }
+    fn joints(&mut self, values: &[[u16; 4]]) -> usize {
+        let start = self.bin.len();
+        for v in values.iter().flatten() {
+            self.bin.extend(v.to_le_bytes());
+        }
+        self.view(
+            start,
+            34962,
+            json!({"componentType":5123,"count":values.len(),"type":"VEC4"}),
+        )
+    }
+}
 pub fn export(mesh: &Mesh) -> Vec<u8> {
-    encode(mesh, &crate::surface::refine(mesh))
+    encode(mesh, false)
 }
-/// Editable source topology for the offline evaluator.
 pub fn template(mesh: &Mesh) -> Vec<u8> {
-    encode(mesh, mesh)
+    encode(mesh, true)
 }
-fn encode(mesh: &Mesh, body: &Mesh) -> Vec<u8> {
+
+fn bind(doc: &mut Value, b: &mut Buffers, scene: &crate::scene::Scene, mesh: &Mesh) {
+    let bones = &scene.rig.bones;
+    let mut inverse = vec![];
+    let mut roots = vec![0];
+    for (i, bone) in bones.iter().enumerate() {
+        if bone.parent.is_none() {
+            roots.push(i + 1);
+        }
+        let (offset, rotation) = crate::scene::local(bone, bones);
+        let [x, y, z] = bone.rest;
+        inverse.push([
+            1., 0., 0., 0., 0., 1., 0., 0., 0., 0., 1., 0., -x, -y, -z, 1.,
+        ]);
+        let mut node = json!({"name":bone.name,"translation":offset,"rotation":rotation});
+        let children: Vec<_> = bones
+            .iter()
+            .enumerate()
+            .filter(|(_, child)| child.parent == Some(i))
+            .map(|(id, _)| id + 1)
+            .collect();
+        if !children.is_empty() {
+            node["children"] = json!(children);
+        }
+        doc["nodes"].as_array_mut().unwrap().push(node);
+    }
+    let ibm = b.floats(&inverse, "MAT4", 0);
+    doc["skins"] = json!([{"name":"NuwaCraft","inverseBindMatrices":ibm,"joints":(1..=bones.len()).collect::<Vec<_>>()}]);
+    doc["nodes"][0]["skin"] = json!(0);
+    doc["cameras"] = json!([{"name":"InkPose front","type":"orthographic","orthographic":{"xmag":1.2,"ymag":1.2,"znear":0.01,"zfar":10.0}}]);
+    roots.push(bones.len() + 1);
+    doc["nodes"]
+        .as_array_mut()
+        .unwrap()
+        .push(json!({"name":"Front","camera":0,"translation":[0,1.02,4]}));
+    doc["scenes"][0]["nodes"] = json!(roots);
+    doc["extras"]["nuwacraft"] = scene.exchange();
+    if mesh.look.pose == 0 || mesh.look.pose_amount == 0. {
+        return;
+    }
+    let frames: Vec<_> = (0..=8)
+        .map(|i| {
+            crate::rig::solve(mesh, mesh.look.pose, mesh.look.pose_amount * i as f32 / 8.).bones
+        })
+        .collect();
+    let order = [0, 1, 2, 3, 4, 5, 6, 7, 8, 8, 7, 6, 5, 4, 3, 2, 1, 0];
+    let times: Vec<_> = (0..order.len()).map(|i| [i as f32 * 0.125]).collect();
+    let input = b.floats(&times, "SCALAR", 0);
+    b.accessors[input]["min"] = json!([0.]);
+    b.accessors[input]["max"] = json!([times.last().unwrap()[0]]);
+    let mut channels = vec![];
+    let mut samplers = vec![];
+    for i in 0..bones.len() {
+        let transforms: Vec<_> = order
+            .iter()
+            .map(|&k| crate::scene::local(&frames[k][i], &frames[k]))
+            .collect();
+        let (pos, rot): (Vec<_>, Vec<_>) = transforms.into_iter().unzip();
+        for (path, output) in [
+            ("translation", b.floats(&pos, "VEC3", 0)),
+            ("rotation", b.floats(&rot, "VEC4", 0)),
+        ] {
+            channels.push(json!({"sampler":samplers.len(),"target":{"node":i+1,"path":path}}));
+            samplers.push(json!({"input":input,"output":output,"interpolation":"LINEAR"}));
+        }
+    }
+    doc["animations"] =
+        json!([{"name":"NuwaCraft motion","channels":channels,"samplers":samplers}]);
+}
+
+fn encode(mesh: &Mesh, template: bool) -> Vec<u8> {
+    let scene = crate::scene::Scene::new(mesh, template);
     let mut b = Buffers::default();
-    let positions = b.vectors("POSITION", &body.positions);
-    let normals = b.vectors("NORMAL", &body.normals);
-    let indices = b.indices(&body.triangles);
-    let details = crate::eyes::fit(mesh);
-    let detail_positions = b.vectors("POSITION", &details.points);
-    let detail_normals = b.vectors("NORMAL", &details.normals);
-    let detail_colors = b.vectors("COLOR_0", &details.colors);
-    let detail_indices = b.indices(&details.triangles);
-    let colors = b.vectors("COLOR_0", &body.colors);
-    let hair = crate::hair::fit(mesh);
-    let extra = if !hair.positions.is_empty() {
-        let p = b.vectors("POSITION", &hair.positions);
-        let n = b.vectors("NORMAL", &hair.normals);
-        let c = b.vectors("COLOR_0", &hair.colors);
-        let i = b.indices(&hair.triangles);
-        Some(json!({"attributes":{"POSITION":p,"NORMAL":n,"COLOR_0":c},"indices":i,"material":2}))
-    } else {
-        None
-    };
-    let mut bin = b.bin;
+    let mut primitives = vec![];
+    let mut materials = vec![];
+    let mut body_color = None;
+    for (i, part) in scene.parts.iter().enumerate() {
+        let r = part.start..part.end;
+        let p = b.vectors("POSITION", &scene.body.positions[r.clone()]);
+        let n = b.vectors("NORMAL", &scene.body.normals[r.clone()]);
+        let c = if i == 0 {
+            0
+        } else {
+            b.vectors("COLOR_0", &scene.body.colors[r.clone()])
+        };
+        let t = b.indices(&part.triangles);
+        primitives.push(
+            json!({"attributes":{"POSITION":p,"NORMAL":n,"COLOR_0":c},"indices":t,"material":i}),
+        );
+        let roughness = match part.name {
+            "hair" => 0.52,
+            "eyes" => 0.55,
+            "garment" => 0.92,
+            _ => 0.78,
+        };
+        materials.push(json!({"name":part.name,"doubleSided":i!=0,"pbrMetallicRoughness":{"metallicFactor":0.,"roughnessFactor":roughness}}));
+        if i == 1 {
+            body_color = Some(b.vectors("COLOR_0", &scene.body.colors[..scene.parts[0].end]));
+        }
+    }
+    primitives[0]["attributes"]["COLOR_0"] = json!(body_color.unwrap());
+    if !template {
+        for (part, primitive) in scene.parts.iter().zip(&mut primitives) {
+            let r = part.start..part.end;
+            primitive["attributes"]["JOINTS_0"] = json!(b.joints(&scene.joints[r.clone()]));
+            primitive["attributes"]["WEIGHTS_0"] =
+                json!(b.floats(&scene.weights[r], "VEC4", 34962));
+        }
+    }
     let mut doc = json!({
         "asset":{"version":"2.0","generator":concat!("NuwaCraft v",env!("CARGO_PKG_VERSION"))},
-        "scene":0, "scenes":[{"nodes":[0]}], "nodes":[{"mesh":0,"name":"NuwaCraft body"}],
-        "meshes":[{"primitives":[
-            {"attributes":{"POSITION":positions,"NORMAL":normals,"COLOR_0":colors},"indices":indices,"material":0},
-            {"attributes":{"POSITION":detail_positions,"NORMAL":detail_normals,"COLOR_0":detail_colors},"indices":detail_indices,"material":1}
-        ]}],
-        "materials":[
-            {"name":"Tinted porcelain","pbrMetallicRoughness":{"metallicFactor":0.0,"roughnessFactor":0.78}},
-            {"name":"Eyes, brows and lashes","doubleSided":true,"pbrMetallicRoughness":{"metallicFactor":0.0,"roughnessFactor":0.55}}
-        ],
-        "buffers":[{"byteLength":bin.len()}], "bufferViews":b.views,"accessors":b.accessors
+        "scene":0,"scenes":[{"nodes":[0]}],"nodes":[{"mesh":0,"name":"NuwaCraft body"}],
+        "meshes":[{"primitives":primitives}],"materials":materials
     });
-    if let Some(primitive) = extra {
-        doc["meshes"][0]["primitives"]
-            .as_array_mut()
-            .unwrap()
-            .push(primitive);
-        doc["materials"].as_array_mut().unwrap().push(json!({"name":"Sculpted hair","doubleSided":true,"pbrMetallicRoughness":{"metallicFactor":0.0,"roughnessFactor":0.52}}));
+    if !template {
+        bind(&mut doc, &mut b, &scene, mesh);
     }
+    let mut bin = b.bin;
+    doc["buffers"] = json!([{"byteLength":bin.len()}]);
+    doc["bufferViews"] = Value::Array(b.views);
+    doc["accessors"] = Value::Array(b.accessors);
     let mut json = serde_json::to_vec(&doc).expect("finite evaluated mesh");
     while json.len() % 4 != 0 {
         json.push(b' ');
@@ -141,7 +247,7 @@ mod tests {
         let len = u32::from_le_bytes(data[12..16].try_into().unwrap()) as usize;
         let doc: serde_json::Value = serde_json::from_slice(&data[20..20 + len]).unwrap();
         assert!(doc["accessors"][0]["count"].as_u64().unwrap() > 13380);
-        assert!(doc.get("skins").is_none());
+        assert_eq!(doc["skins"][0]["joints"].as_array().unwrap().len(), 163);
         for primitive in doc["meshes"][0]["primitives"].as_array().unwrap() {
             let attrs = &primitive["attributes"];
             let count = |name: &str| {
@@ -152,6 +258,6 @@ mod tests {
             assert_eq!(count("POSITION"), count("COLOR_0"));
             assert_eq!(count("POSITION"), count("NORMAL"));
         }
-        assert_eq!(doc["nodes"].as_array().unwrap().len(), 1);
+        assert_eq!(doc["nodes"].as_array().unwrap().len(), 165);
     }
 }

@@ -104,7 +104,7 @@ pub const V022_KEYS: [&str; 59] = {
 };
 /// Released parameter order is append-only.
 pub const STYLE_KEYS: [&str; 4] = ["hair_style", "hair_volume", "hair_color", "skin_softness"];
-pub const KEYS: [&str; 63] = {
+pub const V023_KEYS: [&str; 63] = {
     let mut keys = [""; 63];
     let mut i = 0;
     while i < V022_KEYS.len() {
@@ -118,17 +118,44 @@ pub const KEYS: [&str; 63] = {
     }
     keys
 };
+pub const ACTION_KEYS: [&str; 8] = [
+    "blink",
+    "jaw_open",
+    "smile",
+    "brow_mood",
+    "pose",
+    "pose_amount",
+    "outfit",
+    "cloth_color",
+];
+pub const KEYS: [&str; 71] = {
+    let mut keys = [""; 71];
+    let mut i = 0;
+    while i < V023_KEYS.len() {
+        keys[i] = V023_KEYS[i];
+        i += 1;
+    }
+    let mut j = 0;
+    while j < ACTION_KEYS.len() {
+        keys[i + j] = ACTION_KEYS[j];
+        j += 1;
+    }
+    keys
+};
 pub fn is_discrete(key: &str) -> bool {
-    key == "hair_style"
+    matches!(key, "hair_style" | "pose" | "outfit")
 }
 pub fn range(key: &str) -> (f64, f64) {
     match key {
         "height_cm" => (145., 192.),
         "hair_style" => (0., 3.),
+        "pose" => (0., 6.),
+        "outfit" => (0., 2.),
+        "blink" | "jaw_open" | "pose_amount" => (0., 1.),
         _ => (-1., 1.),
     }
 }
-const LABELS: [&str; 63] = [
+const LABELS: [&str; 71] = [
     "脸型",
     "面宽",
     "脸颊饱满度",
@@ -192,18 +219,102 @@ const LABELS: [&str; 63] = [
     "蓬松度",
     "发色",
     "肤质柔和度",
+    "眨眼",
+    "张嘴",
+    "微笑",
+    "眉部情绪",
+    "动作",
+    "姿势进度",
+    "服装",
+    "衣料颜色",
 ];
-const GROUPS: [&str; 63] = [
-    "face", "face", "face", "eyes", "face", "face", "nose", "nose", "mouth", "body", "body",
-    "body", "body", "eyes", "eyes", "eyes", "eyes", "eyes", "eyes", "eyes", "eyes", "eyes", "brow",
-    "brow", "brow", "brow", "brow", "face", "face", "face", "face", "face", "face", "nose", "nose",
-    "nose", "nose", "nose", "nose", "nose", "nose", "mouth", "mouth", "mouth", "mouth", "mouth",
-    "mouth", "mouth", "mouth", "face", "look", "look", "look", "look", "look", "look", "skin",
-    "skin", "skin", "hair", "hair", "hair", "skin",
+const GROUPS: [&str; 71] = [
+    "face",
+    "face",
+    "face",
+    "eyes",
+    "face",
+    "face",
+    "nose",
+    "nose",
+    "mouth",
+    "body",
+    "body",
+    "body",
+    "body",
+    "eyes",
+    "eyes",
+    "eyes",
+    "eyes",
+    "eyes",
+    "eyes",
+    "eyes",
+    "eyes",
+    "eyes",
+    "brow",
+    "brow",
+    "brow",
+    "brow",
+    "brow",
+    "face",
+    "face",
+    "face",
+    "face",
+    "face",
+    "face",
+    "nose",
+    "nose",
+    "nose",
+    "nose",
+    "nose",
+    "nose",
+    "nose",
+    "nose",
+    "mouth",
+    "mouth",
+    "mouth",
+    "mouth",
+    "mouth",
+    "mouth",
+    "mouth",
+    "mouth",
+    "face",
+    "look",
+    "look",
+    "look",
+    "look",
+    "look",
+    "look",
+    "skin",
+    "skin",
+    "skin",
+    "hair",
+    "hair",
+    "hair",
+    "skin",
+    "expression",
+    "expression",
+    "expression",
+    "expression",
+    "pose",
+    "pose",
+    "wardrobe",
+    "wardrobe",
 ];
 pub fn defaults() -> BTreeMap<String, f64> {
     KEYS.iter()
-        .map(|&k| (k.into(), if k == "height_cm" { 166.589 } else { 0. }))
+        .map(|&k| {
+            (
+                k.into(),
+                if k == "height_cm" {
+                    166.589
+                } else if k == "pose_amount" {
+                    1.
+                } else {
+                    0.
+                },
+            )
+        })
         .collect()
 }
 pub fn description(key: &str) -> Option<&'static str> {
@@ -221,6 +332,14 @@ pub fn description(key: &str) -> Option<&'static str> {
         "hair_volume" => "头发蓬松度：负值贴合，正值蓬松；无发时保留设置。",
         "hair_color" => "发色：从 -1 的墨黑，经 0 的深棕，过渡至 +1 的栗色。",
         "skin_softness" => "肤质：负值更立体，正值更柔和。",
+        "blink" => "眼睑闭合程度：0 睁眼，1 完全闭眼；睫毛跟随眼睑。",
+        "jaw_open" => "张嘴程度：0 闭嘴，1 张嘴；保留唇色。",
+        "smile" => "嘴角表情：负值垂落，正值微笑。",
+        "brow_mood" => "眉部情绪：负值舒展，正值皱眉。",
+        "pose" => "动作整数：0 中立、1 抬臂、2 屈肘、3 提膝、4 弓步冲拳、5 金鸡独立、6 侧踢。",
+        "pose_amount" => "姿势进度：0 中立，1 完整动作。",
+        "outfit" => "服装整数：0 青色素模、1 交领练功服、2 短打。",
+        "cloth_color" => "衣料配色：负值偏青，正值偏暖。",
         _ => return None,
     })
 }
@@ -329,9 +448,11 @@ pub fn preset(id: &str) -> Option<BTreeMap<String, f64>> {
     for &(key, v) in extra {
         values.insert(key.into(), v);
     }
+    values.insert("outfit".into(), [1., 2., 1.][i % 3]);
+    values.insert("cloth_color".into(), [-0.5, 0.65, 0.1][i % 3]);
     if i >= 3 {
         for (k, g) in KEYS.iter().zip(GROUPS) {
-            if g == "body" || g == "hair" {
+            if matches!(g, "body" | "hair" | "pose" | "wardrobe") {
                 values.remove(*k);
             }
         }
@@ -343,7 +464,7 @@ pub fn catalog() -> Value {
     let parameters:Vec<_>=KEYS.iter().enumerate().map(|(i,&k)|{
  let height=k=="height_cm";
  let (min,max)=range(k);
- let area=if GROUPS[i]=="body"{"body"}else{"head"};
+ let area=if matches!(GROUPS[i], "body" | "pose" | "wardrobe"){"body"}else{"head"};
  let mut parameter=json!({"name":k,"label":LABELS[i],"min":min,"max":max,"type":if is_discrete(k){"integer"}else{"number"},"step":if is_discrete(k){1.0}else if height{0.1}else{0.01},"unit":if height{"cm"}else{"unitless"},"default":base[k],"group":GROUPS[i],"region":area,"framing":area});
  if let Some(description)=description(k){parameter["description"]=json!(description);}
  parameter
@@ -357,11 +478,63 @@ mod tests {
     use super::*;
 
     #[test]
+    fn v050_actions_are_append_only_and_face_presets_preserve_body_style_and_pose() {
+        assert_eq!(KEYS.len(), 71);
+        assert_eq!(&KEYS[..63], &V023_KEYS);
+        let catalog = catalog();
+        for (i, key) in ACTION_KEYS.iter().enumerate() {
+            let p = &catalog["parameters"][63 + i];
+            assert_eq!(p["name"], *key);
+            assert_eq!(
+                p["group"],
+                if i < 4 {
+                    "expression"
+                } else if i < 6 {
+                    "pose"
+                } else {
+                    "wardrobe"
+                }
+            );
+            assert_eq!(p["default"], if *key == "pose_amount" { 1. } else { 0. });
+            assert_eq!(
+                p["type"],
+                if is_discrete(key) {
+                    "integer"
+                } else {
+                    "number"
+                }
+            );
+        }
+        for (i, id) in PRESETS[..3].iter().enumerate() {
+            let full = preset(id).unwrap();
+            let face = preset(&format!("{id}_face")).unwrap();
+            assert_eq!(full["outfit"], [1., 2., 1.][i]);
+            assert_eq!(full["pose"], 0.);
+            for key in [
+                "height_cm",
+                "shoulder_width",
+                "arm_length",
+                "leg_length",
+                "hair_style",
+                "hair_volume",
+                "hair_color",
+                "pose",
+                "pose_amount",
+                "outfit",
+                "cloth_color",
+            ] {
+                assert!(!face.contains_key(key));
+            }
+        }
+    }
+    #[test]
     fn appearance_parameters_append_to_v021_and_presets_include_them() {
         assert_eq!(&KEYS[..50], &V021_KEYS);
         assert_eq!(&KEYS[50..59], &LOOK_KEYS);
         assert_eq!(&KEYS[..59], &V022_KEYS);
-        assert_eq!(&KEYS[59..], &STYLE_KEYS);
+        assert_eq!(&KEYS[59..63], &STYLE_KEYS);
+        assert_eq!(&KEYS[..63], &V023_KEYS);
+        assert_eq!(&KEYS[63..], &ACTION_KEYS);
         let catalog = catalog();
         let parameters = catalog["parameters"].as_array().unwrap();
         for (i, key) in LOOK_KEYS.into_iter().enumerate() {
@@ -387,8 +560,8 @@ mod tests {
         for id in PRESETS.into_iter().take(3) {
             let full = preset(id).unwrap();
             let face = preset(&format!("{id}_face")).unwrap();
-            assert_eq!(full.len(), 63);
-            assert_eq!(face.len(), 56);
+            assert_eq!(full.len(), 71);
+            assert_eq!(face.len(), 60);
             let appearance: Vec<_> = LOOK_KEYS.iter().map(|k| full[*k]).collect();
             assert!(appearance.iter().all(|v| (-1.0..=1.0).contains(v)));
             assert!(!appearances.contains(&appearance));

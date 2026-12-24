@@ -11,14 +11,15 @@ use std::{
     path::{Path, PathBuf},
 };
 
-const USAGE: &str = "NuwaCraft 0.2.3
+const USAGE: &str = "NuwaCraft 0.5.0
   nuwacraft mcp [--data-dir DIR]                    Start the offline MCP server (default)
   nuwacraft render DIR [SHOULDER NOSE]              Write body.png, head.png, model.glb
   nuwacraft demo FILE.html                          Build the offline character studio
   nuwacraft render DIR --preset willow [key=value ...]
   nuwacraft render DIR --values height_cm=175 jaw_width=0.4
 Use willow, ember, stone or their _face variants. Hair styles 0..3: bald, side part, bun, crop.
-Height uses 145..192 cm; other values use -1..1.";
+Pose 0..6: rest, raise arm, bend elbow, knee lift, punch, crane, side kick.
+Outfit 0..2: studio, robe, training. See list_parameters for ranges.";
 
 fn data_dir() -> PathBuf {
     env::var_os("NUWACRAFT_HOME")

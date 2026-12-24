@@ -312,12 +312,19 @@ fn lash_root(mesh: &Mesh, side: usize, x: f32) -> Point {
     } else {
         0.
     };
-    mix(a, b, t)
+    let mut root = mix(a, b, t);
+    let (up, _) = at_x(mesh, side, x);
+    root[1] += (up[1] - root[1]) * mesh.look.blink;
+    root[2] = root[2].max(up[2] + 0.00055 * mesh.scale as f32 * mesh.look.blink);
+    root[2] += 0.0006 * mesh.scale as f32 * mesh.look.blink;
+    root
 }
-fn ocular(up: Point, down: Point, t: f32, u: f32, scale: f32) -> (Point, Point) {
+fn ocular(up: Point, down: Point, t: f32, u: f32, scale: f32, blink: f32) -> (Point, Point) {
     let mut p = mix(down, up, t);
     let bulge = (1. - ((u - 0.47) / 0.53).powi(2)).max(0.);
-    p[2] += (0.00024 + 0.00068 * bulge * (4. * t * (1. - t)).max(0.)) * scale;
+    p[2] += ((0.00024 + 0.00068 * bulge * (4. * t * (1. - t)).max(0.)) * (1. - blink)
+        - 0.0006 * blink.powi(8))
+        * scale;
     (p, unit([(u - 0.47) * 1.1, (t - 0.5) * 0.56, 1.]))
 }
 fn iris_color(x: f32, y: f32, hue: f32) -> Point {
@@ -413,7 +420,7 @@ pub fn fit(mesh: &Mesh) -> Eyes {
             let u = (up[0] - inner[0]) / (outer[0] - inner[0]);
             for j in 0..=ROWS {
                 let t = 1.09 * j as f32 / ROWS as f32 - 0.045;
-                let (p, mut n) = ocular(up, down, t, u, scale);
+                let (p, mut n) = ocular(up, down, t, u, scale, look.blink);
                 n[0] *= sign;
                 let shadow = 0.17 * smooth(0.48, 1., t) + 0.055 * (1. - (PI * u).sin().max(0.));
                 e.vertex(
@@ -439,13 +446,17 @@ pub fn fit(mesh: &Mesh) -> Eyes {
                 let u = (px - inner[0]) / (outer[0] - inner[0]);
                 let t =
                     ((py - down[1]) / (up[1] - down[1]).max(0.00003 * scale)).clamp(-0.35, 1.35);
-                let (mut p, mut n) = ocular(up, down, t, u, scale);
+                let (mut p, mut n) = ocular(up, down, t, u, scale, look.blink);
                 p[0] = px;
                 p[1] = py;
                 p[2] += (0.000018
                     - 0.0018 * smooth(1., 1.18, t)
                     - 0.0018 * (1. - smooth(-0.18, 0., t)))
                     * scale;
+                p[2] -= 0.008 * look.blink.powi(4) * scale;
+                let closed = smooth(0.9, 1., look.blink);
+                p[2] = p[2] * (1. - closed) + (cu[2].min(cd[2]) - 0.01 * scale) * closed;
+                n = unit(mix(n, [0., 0., 1.], closed));
                 n[0] *= sign;
                 e.vertex(p, n, iris_color(x, y, look.iris_hue));
             }
@@ -573,7 +584,7 @@ pub fn fit(mesh: &Mesh) -> Eyes {
                 for edge in [-1., 1.] {
                     let mut p = root;
                     p[0] += sign * length * (0.10 + 0.72 * u) * t + edge * half * sign;
-                    p[1] += length * (0.30 * t + 0.48 * t * t);
+                    p[1] += length * (0.30 * t + 0.48 * t * t) * (1. - 0.65 * look.blink);
                     p[2] += if fullness < 0.001 {
                         -0.0007 * scale
                     } else {

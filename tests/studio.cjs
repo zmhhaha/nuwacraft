@@ -43,7 +43,9 @@ async function test(){
     {...card,schema_version:4,evaluator_version:'0.2.2',values:Object.fromEntries(data.v022Keys.map(k=>[k,pack.presets[1].values[k]]))}
   ];
   for(const old of legacyCards)assert.deepEqual(decode(old),{name:old.name,values:{...base,...old.values},locked:old.locked,migrated:true});
-  const current={...card,schema_version:5,evaluator_version:'0.2.3',values:{...base,...pack.presets[0].values}};
+  const legacy5={...card,schema_version:5,evaluator_version:'0.2.3',values:Object.fromEntries([...data.v022Keys,'hair_style','hair_volume','hair_color','skin_softness'].map(k=>[k,base[k]]))};
+  assert.deepEqual(decode(legacy5),{name:legacy5.name,values:{...base,...legacy5.values},locked:legacy5.locked,migrated:true});
+  const current={...card,schema_version:6,evaluator_version:'0.5.0',values:{...base,...pack.presets[0].values}};
   assert.deepEqual(decode(current),{name:current.name,values:current.values,locked:current.locked,migrated:false});
   for(const value of [-1,0.5,2.5,4])assert.throws(()=>decode({...current,values:{...current.values,hair_style:value}}));
   for(const key of ['hair_volume','hair_color','skin_softness'])for(const value of [-1.01,1.01])assert.throws(()=>decode({...current,values:{...current.values,[key]:value}}));
@@ -51,6 +53,8 @@ async function test(){
   assert.throws(()=>decode({...current,asset_pack:{id:'mh-reference',digest:'unknown'}}));
   const cases=pack.presets.map(p=>({...base,...p.values}));
   cases.push(base);
+  for(const key of ['blink','jaw_open','smile','brow_mood','pose_amount','cloth_color'])for(const value of (['smile','brow_mood','cloth_color'].includes(key)?[-1,1]:[0,1]))cases.push({...base,[key]:value});
+  for(const pose of [1,2,3,4,5,6])for(const outfit of [0,1,2])cases.push({...base,pose,outfit,hair_style:pose%4});
   const added=['gaze_x','gaze_y','iris_size','iris_hue','brow_thickness','lash_length','skin_tone','skin_warmth','lip_tint'];
   for(const key of added)for(const value of [-1,1])cases.push({...base,[key]:value});
   for(const style of [1,2,3])for(const volume of [-1,0,1])for(const color of [-1,1])cases.push({...base,hair_style:style,hair_volume:volume,hair_color:color});
@@ -59,6 +63,9 @@ async function test(){
     const fields={...base,height_cm:[145,192,166.589,181.1][i]};
     for(const [j,key] of Object.keys(fields).entries()){
       if(key==='hair_style')fields[key]=i;
+      else if(key==='pose')fields[key]=i;
+      else if(key==='outfit')fields[key]=i%3;
+      else if(['blink','jaw_open','pose_amount'].includes(key))fields[key]=i%2;
       else if(key!=='height_cm')fields[key]=i<2?(i===1?1:-1):Math.cos(i+j);
     }
     cases.push(fields);
@@ -70,22 +77,32 @@ async function test(){
     const mesh=model.shape(fields);
     const buf=Buffer.from(await model.exportGLB(mesh).arrayBuffer());
     const expected=parse(ref),actual=parse(buf);
-    assert.equal(expected.bin.length,actual.bin.length);
+    assert.equal(expected.bin.length,actual.bin.length,JSON.stringify(fields));
+    assert.equal(expected.doc.skins[0].joints.length,163);
+    assert.equal(actual.doc.skins[0].joints.length,163);
+    assert.equal(expected.doc.nodes.length,165);
+    assert.equal(expected.doc.cameras.length,1);
+    for(const key of ['version','pose','amount','outfit','frame','seconds','hand'])assert.equal(actual.doc.extras.nuwacraft[key],expected.doc.extras.nuwacraft[key]);
+    for(const doc of [expected.doc,actual.doc]) {
+      for(const p of doc.meshes[0].primitives)assert(['JOINTS_0','WEIGHTS_0'].every(k=>k in p.attributes));
+      if(fields.pose && fields.pose_amount){assert.equal(doc.animations[0].channels.length,326);for(const sampler of doc.animations[0].samplers){assert.equal(doc.accessors[sampler.input].count,18);assert.equal(doc.accessors[sampler.output].count,18);}}
+      else assert.equal(doc.animations,undefined);
+    }
     assert.equal(mesh.eyeStart,expected.doc.accessors[0].count);
     assert.equal(mesh.hairStart,mesh.eyeStart+expected.doc.accessors[3].count);
-    assert.equal(mesh.positions.length/3,mesh.hairStart+(fields.hair_style?expected.doc.accessors[8].count:0));
-    assert.equal(expected.doc.meshes[0].primitives.length,fields.hair_style?3:2);
-    assert.equal(actual.doc.meshes[0].primitives.length,fields.hair_style?3:2);
+    assert.equal(mesh.bind.length,mesh.positions.length);
+    assert.equal(expected.doc.meshes[0].primitives.length,2+(fields.hair_style?1:0)+(fields.outfit?1:0));
+    assert.equal(actual.doc.meshes[0].primitives.length,2+(fields.hair_style?1:0)+(fields.outfit?1:0));
     assert.deepEqual(actual.doc.meshes[0].primitives.map(p=>({attributes:p.attributes,indices:p.indices})),expected.doc.meshes[0].primitives.map(p=>({attributes:p.attributes,indices:p.indices})));
-    assert.deepEqual(expected.doc.meshes[0].primitives[0].attributes,{POSITION:0,NORMAL:1,COLOR_0:7});
-    assert.deepEqual(expected.doc.meshes[0].primitives[1].attributes,{POSITION:3,NORMAL:4,COLOR_0:5});
-    if(fields.hair_style){assert.deepEqual(expected.doc.meshes[0].primitives[2].attributes,{POSITION:8,NORMAL:9,COLOR_0:10});assert.equal(expected.doc.meshes[0].primitives[2].indices,11);}
+    assert.deepEqual(Object.fromEntries(Object.entries(expected.doc.meshes[0].primitives[0].attributes).filter(([k])=>!['JOINTS_0','WEIGHTS_0'].includes(k))),{POSITION:0,NORMAL:1,COLOR_0:7});
+    assert.deepEqual(Object.fromEntries(Object.entries(expected.doc.meshes[0].primitives[1].attributes).filter(([k])=>!['JOINTS_0','WEIGHTS_0'].includes(k))),{POSITION:3,NORMAL:4,COLOR_0:5});
+    if(fields.hair_style){assert.deepEqual(Object.fromEntries(Object.entries(expected.doc.meshes[0].primitives[2].attributes).filter(([k])=>!['JOINTS_0','WEIGHTS_0'].includes(k))),{POSITION:8,NORMAL:9,COLOR_0:10});assert.equal(expected.doc.meshes[0].primitives[2].indices,11);}
     for(const primitive of expected.doc.meshes[0].primitives){
       const index=primitive.attributes.POSITION,a=view(expected,index),b=view(actual,index);
       assert.equal(a.length,b.length);
       for(let i=0;i<a.length;i+=4){
         const delta=Math.abs(a.readFloatLE(i)-b.readFloatLE(i));
-        assert(delta<0.000002,'position accessor '+index+' delta '+delta+' at '+i);
+        assert(delta<0.000002,'position accessor '+index+' delta '+delta+' at '+i+' case '+JSON.stringify(fields));
         max=Math.max(delta,max);
       }
       const bounds=actual.doc.accessors[index];
@@ -95,14 +112,14 @@ async function test(){
       }
     }
     // Topology is fixed; normals and colors change and must match the Rust evaluator.
-    for(const index of (fields.hair_style?[2,6,11]:[2,6]))assert(view(expected,index).equals(view(actual,index)),'index accessor '+index+' differs');
-    for(const index of (fields.hair_style?[1,4,5,7,9,10]:[1,4,5,7])){
+    for(const index of expected.doc.meshes[0].primitives.map(p=>p.indices))assert(view(expected,index).equals(view(actual,index)),'index accessor '+index+' differs');
+    for(const index of expected.doc.meshes[0].primitives.flatMap(p=>[p.attributes.NORMAL,p.attributes.COLOR_0])){
       const a=view(expected,index),b=view(actual,index);
       assert.equal(a.length,b.length);
       for(let i=0;i<a.length;i+=4){
         const delta=Math.abs(a.readFloatLE(i)-b.readFloatLE(i));
         assert(Number.isFinite(delta),'nonfinite accessor '+index+' at '+i);
-        if(index===1||index===4||index===9){if(delta>maxNormal){maxNormal=delta;worstNormal='accessor '+index+' byte '+i+' case '+JSON.stringify(fields);}}
+        if(expected.doc.meshes[0].primitives.some(p=>p.attributes.NORMAL===index)){if(delta>maxNormal){maxNormal=delta;worstNormal='accessor '+index+' byte '+i+' case '+JSON.stringify(fields);}}
         else if(delta>maxColor){maxColor=delta;worstColor='accessor '+index+' byte '+i+' case '+JSON.stringify(fields);}
       }
     }
@@ -113,9 +130,12 @@ async function test(){
       const hairIndices=view(actual,11);
       for(let i=0;i<hairIndices.length;i+=4)assert.equal(mesh.triangles[(bodyIndices.length+eyeIndices.length+i)/4],hairIndices.readUInt32LE(i)+mesh.hairStart);
     }
-    if(process.argv[3]&&fields.height_cm===185)fs.writeFileSync(process.argv[3],buf);
+    if(process.argv[3]&&fields.pose===4&&fields.outfit===1)fs.writeFileSync(process.argv[3],buf);
   }
   const plain=model.shape(base),soft=model.shape({...base,skin_softness:1});
+  const posed=model.shape({...base,pose:4,pose_amount:1});
+  assert.deepEqual(Array.from(posed.bind),Array.from(plain.bind),'pose keeps binding positions');
+  assert.notDeepEqual(Array.from(posed.positions),Array.from(plain.positions),'pose changes displayed positions');
   assert.equal(plain.eyeStart>13380,true);
   assert.deepEqual(Array.from(plain.positions.slice(0,13380*3)),Array.from(soft.positions.slice(0,13380*3)));
   for(const style of [1,2,3]){

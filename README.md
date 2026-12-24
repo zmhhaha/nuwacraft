@@ -4,11 +4,13 @@
 
 *Nuwa clocked out. Your AI just clocked in.*
 
-NuwaCraft 是一个可离线运行的 Rust 三维捏人工具。通过原生 [MCP](https://modelcontextprotocol.io/) 或命令行调整体型和面部参数，生成固定四视图，导出静态 GLB。程序内置人体资产，无需启动 Blender、Unity 或 Python。
+NuwaCraft 是一个可离线运行的 Rust 三维捏人工具。你可以用浏览器、命令行或原生 [MCP](https://modelcontextprotocol.io/) 调整同一张角色卡，给人物换装、摆武术动作，导出带骨骼的 GLB。核心功能无需 Blender、Unity 或 Python。
 
-**v0.2.3** 支持侧分、挽髻、短发和无发，可分别调节蓬松度、发色和肤质。离线编辑器、命令行和 MCP 共用 63 项参数。青柳、丹枫、玄岩三套预设可以整套应用，也可以只换脸并保留现有体型和头发。头发使用程序生成的静态网格，颈部以下沿用青色素模。暂不支持眨眼、换装和动作。
+**v0.5.0** 共 71 项参数。青柳、丹枫、玄岩都能穿两套练功服，可以眨眼、张嘴、微笑和皱眉。选中弓步冲拳、金鸡独立或侧踢，拖动动作进度，观察肩、肘、膝与脚底。下面是同一张青柳角色卡的三次导出，下排由 InkPose 的三维实验模块绘制。
 
-![新旧版本正面对照，以及三种发型的斜侧和侧面效果](docs/characters023.png)
+![青柳的三维武术动作与 InkPose 线稿](docs/martial05.png)
+
+[查看表情与服装](docs/studio05.png) · [参数和验收记录](docs/v0.5.md) · [GLB 转 SVG 示例](examples/inkpose.py)
 
 ## 试用
 
@@ -16,14 +18,14 @@ NuwaCraft 是一个可离线运行的 Rust 三维捏人工具。通过原生 [MC
 
 ```powershell
 cargo build --release --locked
-./target/release/nuwacraft.exe render output/sample --preset willow height_cm=175
+./target/release/nuwacraft.exe render output/sample --preset willow pose=4 outfit=1
 ./target/release/nuwacraft.exe render output/face --preset stone_face jaw_width=0.5
 ./target/release/nuwacraft.exe demo NuwaCraft.html
 ```
 
-- 双击生成的 `NuwaCraft.html` 进入离线工坊。在「发型」里点缩略图换发型。在「神采」里拖动圆点改变视线，点「回中」恢复正视。左右拖动观察轮廓，切换面部与全身，按住对比中立形体。勾选「只换脸」后再选预设，可保持现有身体参数。页面内嵌真实网格，无需网络或服务进程。
-- `render` 输出全身和头部四视图 `body.png`、`head.png` 以及静态 `model.glb`。可用 `--preset` 或 `--values` 指定参数，也可继续使用旧版的 `render output/sample 0.5 -0.5`。重复输出会更新对应文件。
-- 身高范围为 145 到 192 厘米。发型使用整数 0 到 3。其他参数范围为 −1 到 1，见[参数、预设与验收记录](docs/v0.2.3.md)。
+- 双击生成的 `NuwaCraft.html` 进入离线工坊。在「动作」里点「播放一轮」，再切到「服装」或「表情」看变化。在「神采」里拖动圆点改变视线，点「回中」恢复正视。左右拖动观察轮廓，切换面部与全身，按住对比中立形体。勾选「只换脸」后再选预设，可保持现有身体参数。页面内嵌真实网格，无需网络或服务进程。
+- `render` 输出全身和头部四视图 `body.png`、`head.png` 以及 `model.glb`。动作和进度均非零时，GLB 同时带有选定定格和一段骨骼动画。可用 `--preset` 或 `--values` 指定参数，也可继续使用旧版的 `render output/sample 0.5 -0.5`。重复输出会更新对应文件。
+- 身高范围为 145 到 192 厘米。发型使用整数 0 到 3。动作取 0 到 6，服装取 0 到 2。完整范围见[参数、预设与验收记录](docs/v0.5.md)。
 - Linux 和 macOS 构建后使用 `./target/release/nuwacraft`。本次验收平台为 Windows x64。
 
 ## 让 AI 捏人
@@ -38,7 +40,7 @@ args = ["mcp"]
 
 可以让助手执行这样的操作。
 
-> 用 mh-reference 创建一个角色，把肩宽调到 0.5，鼻宽调到 −0.5。给我看头部四视图，然后保存角色卡并导出 GLB。
+> 用青柳预设创建角色，保留她的脸和发型，换上交领练功服，摆一个侧踢。给我看全身四视图，保存角色卡并导出带动画的 GLB。
 
 默认数据目录是用户主目录下的 `.nuwacraft`，其中 `cards/` 保存可编辑的角色卡，`exports/` 保存 GLB。可以用 `NUWACRAFT_HOME` 或 `mcp --data-dir DIR` 更改目录，命令行优先。卡片和导出使用支持硬链接的本地文件系统，例如 NTFS。重启后使用保存时返回的 `card_id` 加载。详见 [8 个 MCP 工具](docs/mcp.md)。
 
@@ -50,7 +52,7 @@ python tests/acceptance.py target/release/nuwacraft.exe
 node tests/studio.cjs target/release/nuwacraft.exe
 ```
 
-第二项用 Python 标准库测试 MCP，第三项用 Node.js 20+ 对照编辑器与 Rust 的位置、法线和颜色。详见 [v0.2.3 验收记录](docs/v0.2.3.md)。
+第二项用 Python 标准库测试 MCP，第三项用 Node.js 20+ 对照编辑器与 Rust 的位置、法线和颜色。详见 [v0.5 验收记录](docs/v0.5.md)。
 
 ## 设计文档
 

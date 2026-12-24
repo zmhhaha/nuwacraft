@@ -77,6 +77,9 @@ pub fn generate(pack: &Pack, path: &Path) -> Result<(), String> {
         })
         .collect();
     let data = json!({
+        "expression":nuwacraft::expression::data(),
+        "bodyIds":pack.body_ids(),"rig":nuwacraft::rig::data(),"wardrobe":nuwacraft::wardrobe::data(),
+        "v023Keys":params::V023_KEYS.as_slice(),
         "origin":STANDARD.encode(origin),"styles":styles,"v022Keys":params::V022_KEYS.as_slice(),
         "legacyKeys":params::V02_KEYS, "v021Keys":params::V021_KEYS.as_slice(), "pack":pack.digest,
         "base":STANDARD.encode(glb::template(&base)), "targets":targets, "tints":tints,
@@ -92,6 +95,14 @@ pub fn generate(pack: &Pack, path: &Path) -> Result<(), String> {
                 include_str!("studio-eyes.js"),
                 "\n",
                 include_str!("studio-surface.js"),
+                "\n",
+                include_str!("studio-expression.js"),
+                "\n",
+                include_str!("studio-wardrobe.js"),
+                "\n",
+                include_str!("studio-rig.js"),
+                "\n",
+                include_str!("studio-scene.js"),
                 "\n",
                 include_str!("studio-model.js")
             ),

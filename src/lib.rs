@@ -1,8 +1,12 @@
 pub mod appearance;
+pub mod expression;
 pub mod eyes;
 pub mod geometry;
 pub mod glb;
 pub mod hair;
 pub mod params;
 pub mod render;
+pub mod rig;
+pub mod scene;
 pub mod surface;
+pub mod wardrobe;

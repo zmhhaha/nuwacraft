@@ -111,5 +111,5 @@ function refineSurface(p,normals,colors,bodyTriangles,scale,height,softness){
       outColors[id+k]=(colors[a+k]+colors[b+k])*0.5;
     }
   }
-  return {positions,normals:outNormals,colors:outColors,triangles};
+  return {positions,normals:outNormals,colors:outColors,triangles,edges};
 }

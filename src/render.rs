@@ -38,36 +38,22 @@ pub fn png(mesh: &Mesh, framing: &str) -> Result<Vec<u8>, String> {
         return Err("Invalid topology or normal count".into());
     }
     let head = framing == "head";
-    let eyes = crate::eyes::fit(mesh);
-    let hair = crate::hair::fit(mesh);
-    let mut mesh = crate::surface::refine(mesh);
-    let eye_start = mesh.positions.len();
-    mesh.positions.extend(eyes.points);
-    mesh.normals.extend(eyes.normals);
-    mesh.colors.extend(eyes.colors);
-    mesh.triangles.extend(
-        eyes.triangles
-            .iter()
-            .map(|f| f.map(|a| a + eye_start as u32)),
-    );
-    let hair_start = mesh.positions.len();
-    mesh.positions.extend(hair.positions);
-    mesh.normals.extend(hair.normals);
-    mesh.colors.extend(hair.colors);
-    mesh.triangles.extend(
-        hair.triangles
-            .iter()
-            .map(|f| f.map(|i| i + hair_start as u32)),
-    );
-    // Baseline asset is meter-scaled, grounded, facing +Z. These are intentionally
-    // constants: changing a shape parameter must remain visible at the same scale.
+    let scene = crate::scene::Scene::new(mesh, false);
+    let eye_start = scene.start("eyes");
+    let hair_start = scene.start("hair");
+    let garment_start = scene.start("garment");
+    let mesh = scene.posed();
+    let crown = mesh.positions[881];
     let (center_y, span) = if head {
-        (
-            mesh.height_cm as f32 / 100. - 0.122 * mesh.scale as f32,
-            0.44,
-        )
+        (crown[1] - 0.122 * mesh.scale as f32, 0.44)
     } else {
-        (0.96, 2.10)
+        (1.02, 2.4)
+    };
+    let center_x = if head { crown[0] } else { 0. };
+    let center_z = if head {
+        crown[2] - 0.0196 * mesh.scale as f32
+    } else {
+        0.
     };
     let mut output = vec![0u8; TILE * TILE * 4 * 3];
     for (view, angle) in [
@@ -88,7 +74,7 @@ pub fn png(mesh: &Mesh, framing: &str) -> Result<Vec<u8>, String> {
             .iter()
             .map(|p| {
                 [
-                    (c * p[0] - s * (p[2] - 0.05)) * scale + W as f32 * 0.5,
+                    (c * (p[0] - center_x) - s * (p[2] - center_z)) * scale + W as f32 * 0.5,
                     (center_y - p[1]) * scale + W as f32 * 0.5,
                     s * p[0] + c * p[2],
                 ]
@@ -147,7 +133,7 @@ pub fn png(mesh: &Mesh, framing: &str) -> Result<Vec<u8>, String> {
                     let pigment: [f32; 3] = std::array::from_fn(|k| {
                         albedo_a[k] * u + albedo_b[k] * v + albedo_c[k] * w
                     });
-                    if ids[0] >= hair_start {
+                    if ids[0] >= hair_start && ids[0] < garment_start {
                         let gloss = dot(n, half).max(0.).powi(21);
                         let edge = (1. - n[2].abs()).powi(3) * n[1].max(0.);
                         shade[i] = pigment.map(|channel| {
@@ -157,7 +143,7 @@ pub fn png(mesh: &Mesh, framing: &str) -> Result<Vec<u8>, String> {
                         });
                         continue;
                     }
-                    if ids[0] >= eye_start {
+                    if ids[0] >= eye_start && ids[0] < garment_start {
                         shade[i] = pigment.map(|channel| channel * (0.77 + 0.23 * diffuse));
                         continue;
                     }

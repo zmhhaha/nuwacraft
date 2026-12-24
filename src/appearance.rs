@@ -2,7 +2,7 @@
 //! every morph, so lip pigment stays on the vermilion when the mouth moves.
 use std::collections::BTreeMap;
 
-#[derive(Default, Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug)]
 pub struct Look {
     pub gaze_x: f32,
     pub gaze_y: f32,
@@ -17,6 +17,19 @@ pub struct Look {
     pub hair_volume: f32,
     pub hair_color: f32,
     pub skin_softness: f32,
+    pub blink: f32,
+    pub jaw_open: f32,
+    pub smile: f32,
+    pub brow_mood: f32,
+    pub pose: u8,
+    pub pose_amount: f32,
+    pub outfit: u8,
+    pub cloth_color: f32,
+}
+impl Default for Look {
+    fn default() -> Self {
+        Self::from_values(&BTreeMap::new())
+    }
 }
 impl Look {
     pub fn from_values(values: &BTreeMap<String, f64>) -> Self {
@@ -35,6 +48,14 @@ impl Look {
             hair_volume: read("hair_volume"),
             hair_color: read("hair_color"),
             skin_softness: read("skin_softness"),
+            blink: read("blink"),
+            jaw_open: read("jaw_open"),
+            smile: read("smile"),
+            brow_mood: read("brow_mood"),
+            pose: read("pose") as u8,
+            pose_amount: values.get("pose_amount").copied().unwrap_or(1.) as f32,
+            outfit: read("outfit") as u8,
+            cloth_color: read("cloth_color"),
         }
     }
 }

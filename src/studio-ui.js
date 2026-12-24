@@ -2,9 +2,9 @@ const $=id=>document.getElementById(id);
 const {parameters,presets}=data.catalog, model=makeStudio(data);
 const base=Object.fromEntries(parameters.map(p=>[p.name,p.default]));
 const canvas=$('sculpt'),neutralMesh=model.shape(base);
-let values={...presets[0].values},name=presets[0].label,locked=[],mesh=model.shape(values);
-let section='hair',detail=false,head=true,angle=12,comparing=false,drag=null,queue=0,timer;
-const ends={gaze_x:['屏幕左','屏幕右'],gaze_y:['向下','向上'],iris_size:['小','大'],iris_hue:['深棕','青蓝'],brow_thickness:['纤细','浓厚'],lash_length:['短','长'],skin_tone:['浅','深'],skin_warmth:['冷','暖'],lip_tint:['淡','浓'],hair_volume:['贴合','蓬松'],hair_color:['墨黑','栗色'],skin_softness:['立体','柔和']};
+let values={...presets[0].values,pose:4,pose_amount:1},name=presets[0].label,locked=[],mesh=model.shape(values);
+let section='pose',detail=false,head=false,angle=12,comparing=false,drag=null,queue=0,timer;
+const ends={gaze_x:['屏幕左','屏幕右'],gaze_y:['向下','向上'],iris_size:['小','大'],iris_hue:['深棕','青蓝'],brow_thickness:['纤细','浓厚'],lash_length:['短','长'],skin_tone:['浅','深'],skin_warmth:['冷','暖'],lip_tint:['淡','浓'],hair_volume:['贴合','蓬松'],hair_color:['墨黑','栗色'],skin_softness:['立体','柔和'],blink:['睁眼','闭眼'],jaw_open:['闭嘴','张嘴'],smile:['垂落','微笑'],brow_mood:['舒展','皱眉'],pose_amount:['中立','完整动作'],cloth_color:['青碧','暖赭']};
 function status(text){
   clearTimeout(timer);$('status').textContent=text;$('status').hidden=false;
   timer=setTimeout(()=>$('status').hidden=true,3400);
@@ -26,6 +26,7 @@ function update(){
   mesh=model.shape(values);
   syncGaze();
   syncHair();
+  syncPose();
   $('title').textContent=name;
   $('feet').hidden=head;
   for(const b of $('presets').children){
@@ -117,13 +118,69 @@ function gazeControl(){
   const center=panel.querySelector('#gazeCenter');center.disabled=locked.includes('gaze_x')&&locked.includes('gaze_y');center.onclick=()=>set(0,0);
   return panel;
 }
+const poseNames=['中立','抬臂','屈肘','提膝','弓步冲拳','金鸡独立','侧踢'];
+const outfitNames=['青色素模','交领练功服','短打'];
+let playback=0,playStart=0,playRestore=1;
+function stopPlayback(restore=true){
+  if(!playback)return;
+  cancelAnimationFrame(playback);playback=0;
+  if(restore){values.pose_amount=playRestore;update()}
+  const b=$('playPose');if(b){b.textContent='播放一轮';b.setAttribute('aria-pressed',false)}
+}
+function syncPose(){
+  const slider=$('pose_amount');
+  if(slider){slider.value=values.pose_amount;slider.previousElementSibling.querySelector('output').textContent=(slider.disabled?'已锁定　':'')+Math.round(values.pose_amount*100)+'%'}
+  for(const b of document.querySelectorAll('[data-pose]'))b.setAttribute('aria-pressed',+b.dataset.pose===values.pose);
+  const play=$('playPose');if(play){play.disabled=locked.includes('pose_amount')||values.pose===0;play.textContent=playback?'停止预览':'播放一轮';play.setAttribute('aria-pressed',!!playback)}
+}
+function choices(labels,key){
+  const grid=document.createElement('div');grid.className='choice-grid';grid.setAttribute('role','group');grid.setAttribute('aria-label',key==='pose'?'动作选择':'服装选择');
+  labels.forEach((label,i)=>{
+    const b=document.createElement('button');b.type='button';b.textContent=label;b.disabled=locked.includes(key);b.setAttribute('aria-pressed',values[key]===i);
+    if(key==='pose')b.dataset.pose=i;
+    b.onclick=()=>{stopPlayback();values[key]=i;controls();update()};grid.append(b);
+  });
+  return grid;
+}
+function poseControl(){
+  const panel=document.createElement('div');panel.className='action-control';
+  panel.innerHTML='<div class="row"><strong>武术动作</strong><button id="playPose" type="button">播放一轮</button></div><p class="control-hint">选择动作后拖动进度，或播放完整一轮。</p>';
+  panel.append(choices(poseNames,'pose'));
+  panel.querySelector('#playPose').onclick=()=>{
+    if(playback){stopPlayback();return}
+    if(locked.includes('pose_amount')||values.pose===0)return;
+    playRestore=values.pose_amount;playStart=0;
+    const step=time=>{
+      if(!playStart)playStart=time;
+      const t=Math.min(1,(time-playStart)/2600);
+      values.pose_amount=Math.round((.5-.5*Math.cos(2*Math.PI*t))*1000)/1000;
+      if(t>=1){playback=0;values.pose_amount=playRestore;update();return}
+      playback=requestAnimationFrame(step);update();
+    };
+    playback=requestAnimationFrame(step);syncPose();
+  };
+  return panel;
+}
+function expressionControl(){
+  const panel=document.createElement('div');panel.className='action-control';panel.innerHTML='<strong>表情预置</strong>';
+  const grid=document.createElement('div');grid.className='choice-grid';
+  for(const [label,fields] of [['温和',{blink:0,jaw_open:0,smile:.18,brow_mood:-.15}],['微笑',{blink:.12,jaw_open:.1,smile:.85,brow_mood:-.25}],['愤怒',{blink:0,jaw_open:.18,smile:-.55,brow_mood:.9}],['放松',{blink:.55,jaw_open:0,smile:.08,brow_mood:-.5}]]){
+    const b=document.createElement('button');b.type='button';b.textContent=label;
+    b.setAttribute('aria-pressed',Object.entries(fields).every(([k,v])=>values[k]===v));
+    b.disabled=locked.some(k=>k in fields&&values[k]!==fields[k]);b.onclick=()=>replace(fields,name);grid.append(b);
+  }
+  panel.append(grid);return panel;
+}
 function controls(){
   for(const b of document.querySelectorAll('[data-section]'))b.setAttribute('aria-pressed',b.dataset.section===section);
   const group=$('controls');group.replaceChildren();
   if(section==='look')group.append(gazeControl());
   if(section==='hair')group.append(hairControl());
+  if(section==='pose')group.append(poseControl());
+  if(section==='expression')group.append(expressionControl());
+  if(section==='wardrobe')group.append(choices(outfitNames,'outfit'));
   for(const p of visible()){
-    if(p.name==='hair_style')continue;
+    if(['hair_style','pose','outfit'].includes(p.name))continue;
     const k=p.name,field=document.createElement('div'),cm=k==='height_cm';
     field.className='field';
     const label=k==='face_shape'?'脸型 · 椭圆至方形':p.label;
@@ -131,18 +188,19 @@ function controls(){
     const slider=document.createElement('input');slider.type='range';slider.id=k;
     slider.min=p.min;slider.max=p.max;slider.step=p.step??(cm?0.1:0.01);slider.value=values[k];
     slider.disabled=locked.includes(k);
-    const show=()=>field.querySelector('output').textContent=(slider.disabled?'已锁定　':'')+(cm?values[k].toFixed(1)+' cm':values[k].toFixed(2));
-    slider.oninput=()=>{values[k]=+slider.value;show();update()};
+    const show=()=>field.querySelector('output').textContent=(slider.disabled?'已锁定　':'')+(cm?values[k].toFixed(1)+' cm':k==='pose_amount'?Math.round(values[k]*100)+'%':values[k].toFixed(2));
+    slider.oninput=()=>{if(k==='pose_amount')stopPlayback(false);values[k]=+slider.value;show();update()};
     slider.ondblclick=()=>{if(!slider.disabled){values[k]=p.default;slider.value=p.default;show();update()}};
     field.append(slider);
     if(ends[k]){const labels=document.createElement('div');labels.className='range-ends';labels.innerHTML='<span>'+ends[k][0]+'</span><span>'+ends[k][1]+'</span>';field.append(labels)}
     show();group.append(field);
   }
   const note=document.createElement('p');note.id='note';
-  note.textContent=head?'双击滑块恢复单项中立值。「只换脸」保留身体与发型，并替换肤色和肤质。':'腿长改变时保持设定身高。所有视角使用相同的取景比例。';
+  note.textContent=section==='pose'?'动作从中立骨架过渡。播放仅预览一轮，结束后恢复设定进度。':section==='wardrobe'?'练功服随骨骼运动。切换角色时勾选「只换脸」可保留当前服装。':head?'双击滑块恢复单项中立值。「只换脸」保留体型、服装、发型与动作。':'腿长改变时保持设定身高。所有视角使用相同的取景比例。';
   group.append(note);group.scrollTop=0;
 }
 function replace(fields,label){
+  stopPlayback();
   if(locked.some(k=>k in fields && values[k]!==fields[k]))return status('该组合会改动锁定项。请先通过 MCP 解锁。');
   Object.assign(values,fields);name=label;controls();update();
 }
@@ -161,7 +219,7 @@ $('only').onchange=update;
 $('neutral').onclick=()=>replace(base,'中立');
 $('reset').onclick=()=>replace(Object.fromEntries(visible().map(p=>[p.name,p.default])),name);
 for(const b of document.querySelectorAll('[data-section]'))b.onclick=()=>{
-  section=b.dataset.section;head=section!=='body';if(!head)detail=false;controls();update();
+  stopPlayback();section=b.dataset.section;head=!['body','pose','wardrobe'].includes(section);if(!head)detail=false;controls();update();
 };
 $('detail').onclick=()=>{detail=!detail;requestDraw()};
 for(const b of document.querySelectorAll('[data-angle]'))b.onclick=()=>{angle=+b.dataset.angle;requestDraw()};
@@ -188,7 +246,7 @@ function download(blob,ext){
 $('glb').onclick=()=>download(model.exportGLB(mesh),'glb');
 $('snapshot').onclick=()=>canvas.toBlob(blob=>download(blob,'png'));
 $('save').onclick=()=>{
- const card={schema_version:5,evaluator_version:'0.2.3',name,values,locked,asset_pack:{id:'mh-reference',digest:data.pack}};
+ const card={schema_version:6,evaluator_version:'0.5.0',name,values,locked,asset_pack:{id:'mh-reference',digest:data.pack}};
  download(new Blob([JSON.stringify(card,null,2)],{type:'application/json'}),'json');
 };
 $('load').onclick=()=>$('file').click();
@@ -198,7 +256,7 @@ $('file').onchange=async e=>{
  try{
   if(file.size>65536)throw Error();
   const card=model.readCard(await file.text());
-  values=card.values;locked=card.locked;name=card.name;controls();update();
+  stopPlayback(false);values=card.values;locked=card.locked;name=card.name;controls();update();
   status(card.migrated?'已载入旧版角色卡，新增项采用中立值，原卡保持不变':'角色卡已载入');
  }catch{status('无法读取。请检查角色卡版本、参数和资产摘要。')}
 };

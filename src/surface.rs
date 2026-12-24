@@ -90,6 +90,9 @@ fn face_weight([x, y, z]: Point, scale: f64, height: f64) -> f64 {
 /// Softness changes shading normals continuously, independently of the geometry.
 /// The count guard also makes accidental repeated refinement harmless.
 pub fn refine(mesh: &Mesh) -> Mesh {
+    refine_with_edges(mesh, &mut Vec::new())
+}
+pub fn refine_with_edges(mesh: &Mesh, source_edges: &mut Vec<(u32, u32)>) -> Mesh {
     if mesh.positions.len() != BODY {
         return mesh.clone();
     }
@@ -105,6 +108,7 @@ pub fn refine(mesh: &Mesh) -> Mesh {
     for (i, id) in edges.values_mut().enumerate() {
         *id = (BODY + i) as u32;
     }
+    source_edges.extend(edges.keys().copied());
     let original: Vec<Point> = mesh
         .normals
         .iter()

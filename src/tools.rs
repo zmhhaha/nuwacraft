@@ -11,13 +11,8 @@ fn revision() -> Value {
 fn values() -> Value {
     let mut properties = json!({});
     for key in params::KEYS {
-        properties[key] = if key == "height_cm" {
-            json!({"type":"number","minimum":145,"maximum":192})
-        } else if params::is_discrete(key) {
-            json!({"type":"integer","minimum":0,"maximum":3})
-        } else {
-            json!({"type":"number","minimum":-1,"maximum":1})
-        };
+        let (min, max) = params::range(key);
+        properties[key] = json!({"type": if params::is_discrete(key) {"integer"} else {"number"}, "minimum":min,"maximum":max});
         if let Some(description) = params::description(key) {
             properties[key]["description"] = json!(description);
         }
@@ -42,14 +37,14 @@ fn output(parameters: bool) -> Value {
 /// An unwrapped tools array suitable for the `tools/list` response.
 pub fn list() -> Value {
     let specs=[
-        ("list_parameters","List the installed asset pack, parameter ranges, units, presets and supported views. Optionally filter parameters by group.",object(json!({"pack_id":identifier(),"group":{"type":"string","enum":["face","eyes","brow","nose","mouth","body","look","skin","hair"]}}),&[])),
+        ("list_parameters","List the installed asset pack, parameter ranges, units, presets and supported views. Optionally filter parameters by group.",object(json!({"pack_id":identifier(),"group":{"type":"string","enum":["face","eyes","brow","nose","mouth","body","look","skin","hair","expression","pose","wardrobe"]}}),&[])),
         ("create_character","Create an independent character from defaults or an optional preset, with partial absolute values overriding that preset.",object(json!({"pack_id":identifier(),"name":{"type":"string","minLength":1,"maxLength":80},"preset":preset(),"values":values()}),&["pack_id","name"])),
         ("get_character","Read the current character revision, parameters, locks and measurements.",object(json!({"character_id":identifier()}),&["character_id"])),
         ("edit_character","Atomically apply an optional preset, override it with partial absolute values, and optionally replace locks at an expected revision. Unlock parameters in a separate edit before changing them.",object(json!({"character_id":identifier(),"if_revision":revision(),"preset":preset(),"values":values(),"locked":{"type":"array","items":{"type":"string","enum":params::KEYS.as_slice()},"uniqueItems":true,"maxItems":params::KEYS.len()}}),&["character_id","if_revision","values"])),
         ("preview_character","Render fixed body or head four-view PNG images of the requested current revision.",object(json!({"character_id":identifier(),"revision":revision(),"framing":{"type":"string","enum":["body","head"]}}),&["character_id","revision","framing"])),
         ("save_character","Save the requested current revision as a new persistent local character card.",object(json!({"character_id":identifier(),"revision":revision()}),&["character_id","revision"])),
         ("load_character","Create a new character instance from a persistent local card, starting at revision one.",object(json!({"card_id":identifier()}),&["card_id"])),
-        ("export_character","Export the requested current revision as a self-contained static GLB file.",object(json!({"character_id":identifier(),"revision":revision(),"format":{"type":"string","enum":["glb"]}}),&["character_id","revision","format"])),
+        ("export_character","Export the requested current revision as a self-contained GLB with skeleton, pose and camera metadata file.",object(json!({"character_id":identifier(),"revision":revision(),"format":{"type":"string","enum":["glb"]}}),&["character_id","revision","format"])),
     ];
     Value::Array(specs.into_iter().map(|(name,description,input)|json!({"name":name,"description":description,"inputSchema":input,"outputSchema":output(name=="list_parameters")})).collect())
 }
@@ -285,7 +280,18 @@ mod tests {
     fn group_filter_is_optional_and_only_on_list_parameters() {
         validate("list_parameters", &json!({})).unwrap();
         for group in [
-            "face", "eyes", "brow", "nose", "mouth", "body", "look", "skin", "hair",
+            "face",
+            "eyes",
+            "brow",
+            "nose",
+            "mouth",
+            "body",
+            "look",
+            "skin",
+            "hair",
+            "expression",
+            "pose",
+            "wardrobe",
         ] {
             validate("list_parameters", &json!({"group":group})).unwrap();
             validate(
@@ -320,7 +326,7 @@ mod tests {
                 .as_object()
                 .unwrap()
                 .len(),
-            63
+            71
         );
     }
 }

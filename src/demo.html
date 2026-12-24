@@ -102,21 +102,28 @@ button:disabled{opacity:.45;cursor:default}
 .hair-option:disabled{opacity:.72}
 .hair-hint{font-size:11px;color:var(--weak);line-height:1.6;margin-top:10px}
 @media(min-width:761px) and (max-height:840px){.hair-control{padding:9px}.hair-options{gap:7px;margin-top:7px}.hair-option canvas{height:73px}.hair-option{padding-bottom:5px}.hair-option small{display:none}.hair-hint{margin-top:7px}}
+.choice-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px;margin-top:10px}
+.choice-grid button{font-size:12px;padding:10px 7px;white-space:normal;min-height:39px}
+.action-control{padding:12px;border:1px solid #dce6dd;border-radius:12px;margin:3px 0 8px;background:linear-gradient(145deg,#fafbf7,#edf3ed)}
+.action-control .row strong{font-size:14px}.action-control .row button{font-size:12px;padding:5px 9px}
+.control-hint{font-size:11px;line-height:1.7;color:var(--weak);margin-top:5px}
+.tabs{grid-template-columns:repeat(6,minmax(0,1fr))}
+@media(max-width:420px){.tabs{grid-template-columns:repeat(4,minmax(0,1fr))}.choice-grid button{min-height:40px}.actions #glb{font-size:11px}}
 </style></head>
 <body>
 <header>
-<div class="brand"><svg viewBox="0 0 40 40" aria-hidden="true"><rect width="40" height="40" rx="12" fill="#19594d"/><g fill="none" stroke="#fff9e8" stroke-width="2"><path d="M11 29V11L29 29V11"/><ellipse cx="20" cy="20" rx="14" ry="7" transform="rotate(-42 20 20)"/></g></svg><strong>NuwaCraft</strong><small>女娲工坊　/　0.2.3</small></div>
-<div class="actions"><input id="file" hidden type="file" accept=".json,application/json"><button id="load">读卡</button><button id="save">保存角色卡</button><button id="glb" class="primary">导出 GLB</button></div>
+<div class="brand"><svg viewBox="0 0 40 40" aria-hidden="true"><rect width="40" height="40" rx="12" fill="#19594d"/><g fill="none" stroke="#fff9e8" stroke-width="2"><path d="M11 29V11L29 29V11"/><ellipse cx="20" cy="20" rx="14" ry="7" transform="rotate(-42 20 20)"/></g></svg><strong>NuwaCraft</strong><small>女娲工坊　/　0.5.0</small></div>
+<div class="actions"><input id="file" hidden type="file" accept=".json,application/json"><button id="load">读卡</button><button id="save">保存角色卡</button><button id="glb" class="primary" title="导出包含骨骼、当前姿势和镜头信息的 GLB">导出 GLB · 含骨骼</button></div>
 </header>
 <main>
 <section class="stage">
- <div class="bar"><div><div class="kicker">NUWA　/　形貌与神采</div><h1 id="title">青柳</h1></div><div class="toolbar"><button id="detail">局部放大</button><button id="compare">按住看中立</button></div></div>
+ <div class="bar"><div><div class="kicker">NUWA　/　形貌 · 神采 · 武术</div><h1 id="title">青柳</h1></div><div class="toolbar"><button id="detail">局部放大</button><button id="compare">按住看中立</button></div></div>
  <div class="viewport"><div id="feet" hidden></div><canvas id="sculpt" tabindex="0" aria-label="三维角色，水平拖动或按左右箭头旋转"></canvas><span id="viewHint">左右拖动旋转</span></div>
  <div class="bar"><span id="degrees"></span><div class="angles"><button data-angle="0">正面</button><button data-angle="45">斜侧</button><button data-angle="90">侧面</button><button data-angle="180">背面</button></div><button id="snapshot">保存 PNG</button></div>
 </section>
 <aside>
  <div class="library"><div class="row"><strong>角色预设</strong><label><input id="only" type="checkbox">只换脸</label></div><div class="presets" id="presets"></div></div>
- <div class="tabs" aria-label="编辑分组"><button data-section="hair">发型</button><button data-section="look">神采</button><button data-section="skin">肤质</button><button data-section="face">脸型</button><button data-section="eyes">眼睛</button><button data-section="brow">眉额</button><button data-section="nose">鼻子</button><button data-section="mouth">嘴唇</button><button data-section="body">全身</button></div>
+ <div class="tabs" aria-label="编辑分组"><button data-section="pose">动作</button><button data-section="expression">表情</button><button data-section="wardrobe">服装</button><button data-section="hair">发型</button><button data-section="look">神采</button><button data-section="skin">肤质</button><button data-section="face">脸型</button><button data-section="eyes">眼睛</button><button data-section="brow">眉额</button><button data-section="nose">鼻子</button><button data-section="mouth">嘴唇</button><button data-section="body">全身</button></div>
  <div class="controls" id="controls"></div>
  <div class="base"><button id="reset">重置本组</button><button id="neutral">中立形体</button></div>
 </aside>
