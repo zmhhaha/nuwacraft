@@ -1,12 +1,13 @@
 /* Offline orthographic clay renderer. All buffers stay local to their canvas. */
 const nuwaRasterCache = new WeakMap();
 
-function drawMesh(canvas, mesh, angle, head) {
+function drawMesh(canvas, mesh, angle, head, focus='') {
   const width = canvas.width | 0, height = canvas.height | 0;
   if (width <= 0 || height <= 0) return;
   const ctx = canvas.getContext('2d', { alpha: true });
   if (!ctx) return;
   const positions = mesh.positions, normals = mesh.normals, triangles = mesh.triangles;
+  const colors = mesh.colors, eyeStart = mesh.eyeStart ?? Infinity;
   const count = positions.length / 3, pixels = width * height;
   let cache = nuwaRasterCache.get(canvas);
   if (!cache || cache.width !== width || cache.height !== height || cache.count !== count) {
@@ -28,11 +29,12 @@ function drawMesh(canvas, mesh, angle, head) {
   const scale = mesh.scale || 1;
   const bodyHeight = mesh.height || 1.66589;
   // Camera dimensions are absolute world dimensions, never silhouette fitting.
-  const span = head ? 0.456 : 2.14;
-  const center = head ? bodyHeight - 0.14089 * scale : 0.96;
+  const lens={eyes:[0.185,0.12],brow:[0.22,0.085],nose:[0.156,0.154],mouth:[0.142,0.202],face:[0.325,0.151]}[focus];
+  const span = lens ? lens[0]*scale : (head ? 0.456 : 2.14);
+  const center = head ? bodyHeight - (lens?lens[1]:0.14089) * scale : 0.96;
   const zoom = height / span, cx = width * 0.5, cy = height * 0.5;
   for (let i = 0, j = 0; i < positions.length; i += 3, j += 6) {
-    const x = positions[i], z = positions[i + 2] - 0.05 * scale;
+    const x = positions[i], z = positions[i + 2] - (lens?0.126:0.05) * scale;
     projected[j] = cx + (cosine * x - sine * z) * zoom;
     projected[j + 1] = cy - (positions[i + 1] - center) * zoom;
     projected[j + 2] = sine * x + cosine * z;
@@ -41,6 +43,7 @@ function drawMesh(canvas, mesh, angle, head) {
     projected[j + 5] = sine * normals[i] + cosine * normals[i + 2];
   }
   for (let t = 0; t < triangles.length; t += 3) {
+    const ocular = colors && triangles[t] >= eyeStart;
     const a = triangles[t] * 6, b = triangles[t + 1] * 6, c = triangles[t + 2] * 6;
     const ax = projected[a], ay = projected[a + 1];
     const bx = projected[b], by = projected[b + 1];
@@ -84,10 +87,20 @@ function drawMesh(canvas, mesh, angle, head) {
         const light = 0.23 + 0.55 * key + 0.14 * fill + 0.08 * hemi;
         const warm = 17 * spec + 12 * rim;
         const offset = pixel * 4;
-        // Lifted jade shadows and creamy warm highlights, deliberately matte rather than metallic.
-        rgba[offset] = 29 + 143 * light + warm;
-        rgba[offset + 1] = 61 + 139 * light + warm;
-        rgba[offset + 2] = 55 + 117 * light + warm * 0.72;
+        if (ocular) {
+          // COLOR_0 was decoded from linear GLB RGB in makeStudio. Match the Rust
+          // preview's restrained ocular lighting, without tinting the eye whites jade.
+          const ca = triangles[t] * 3, cb = triangles[t + 1] * 3, cc = triangles[t + 2] * 3;
+          const eyeLight = 255 * (0.73 + 0.25 * key);
+          rgba[offset] = (wa * colors[ca] + wb * colors[cb] + wc * colors[cc]) * eyeLight;
+          rgba[offset + 1] = (wa * colors[ca + 1] + wb * colors[cb + 1] + wc * colors[cc + 1]) * eyeLight;
+          rgba[offset + 2] = (wa * colors[ca + 2] + wb * colors[cb + 2] + wc * colors[cc + 2]) * eyeLight;
+        } else {
+          // Lifted jade shadows and creamy warm highlights, deliberately matte rather than metallic.
+          rgba[offset] = 29 + 143 * light + warm;
+          rgba[offset + 1] = 61 + 139 * light + warm;
+          rgba[offset + 2] = 55 + 117 * light + warm * 0.72;
+        }
         rgba[offset + 3] = 255;
         surface[pixel] = nz;
       }

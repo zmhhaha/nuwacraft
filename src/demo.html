@@ -61,21 +61,26 @@ input[type=range]{width:100%;margin:6px 0 0;height:14px;display:block;cursor:poi
 main{height:auto;min-height:0;display:block}.stage{padding:12px 14px;height:56svh;min-height:360px;position:sticky;top:0;z-index:1}
 h1{font-size:19px}.kicker{font-size:9px}#viewHint{font-size:10px}#degrees{display:none}.angles button,#snapshot{font-size:12px;padding:5px 7px}
 .library{padding:14px 18px}.presets{margin-top:10px}.portrait canvas{height:67px}.tabs{margin:14px 18px 0}.controls{padding:5px 18px 22px}.base{padding:14px 18px}}
+.tabs{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:2px;margin:16px 18px 10px}
+.tabs button{font-size:13px;padding:9px 0}
+.field{padding:10px 0 11px}
+.stage .toolbar button{font-size:13px;padding:8px 11px}
+@media(max-width:760px){.stage .toolbar button{padding:7px 8px;font-size:12px}.tabs{margin:10px 12px 4px}.stage .bar{gap:4px}.kicker{letter-spacing:0}.stage h1{font-size:16px}}
 </style></head>
 <body>
 <header>
-<div class="brand"><svg viewBox="0 0 40 40" aria-hidden="true"><rect width="40" height="40" rx="12" fill="#19594d"/><g fill="none" stroke="#fff9e8" stroke-width="2"><path d="M11 29V11L29 29V11"/><ellipse cx="20" cy="20" rx="14" ry="7" transform="rotate(-42 20 20)"/></g></svg><strong>NuwaCraft</strong><small>女娲工坊　/　0.2</small></div>
+<div class="brand"><svg viewBox="0 0 40 40" aria-hidden="true"><rect width="40" height="40" rx="12" fill="#19594d"/><g fill="none" stroke="#fff9e8" stroke-width="2"><path d="M11 29V11L29 29V11"/><ellipse cx="20" cy="20" rx="14" ry="7" transform="rotate(-42 20 20)"/></g></svg><strong>NuwaCraft</strong><small>女娲工坊　/　0.2.1</small></div>
 <div class="actions"><input id="file" hidden type="file" accept=".json,application/json"><button id="load">读卡</button><button id="save">保存角色卡</button><button id="glb" class="primary">导出 GLB</button></div>
 </header>
 <main>
 <section class="stage">
- <div class="bar"><div><div class="kicker">NUWA　/　形体研究</div><h1 id="title">青柳</h1></div><button id="compare">按住看中立</button></div>
+ <div class="bar"><div><div class="kicker">NUWA　/　形体研究</div><h1 id="title">青柳</h1></div><div class="toolbar"><button id="detail">局部放大</button><button id="compare">按住看中立</button></div></div>
  <div class="viewport"><div id="feet" hidden></div><canvas id="sculpt" tabindex="0" aria-label="三维角色，水平拖动或按左右箭头旋转"></canvas><span id="viewHint">左右拖动旋转</span></div>
  <div class="bar"><span id="degrees"></span><div class="angles"><button data-angle="0">正面</button><button data-angle="45">斜侧</button><button data-angle="90">侧面</button><button data-angle="180">背面</button></div><button id="snapshot">保存 PNG</button></div>
 </section>
 <aside>
  <div class="library"><div class="row"><strong>角色预设</strong><label><input id="only" type="checkbox">只换脸</label></div><div class="presets" id="presets"></div></div>
- <div class="tabs"><button id="face">面部</button><button id="body">全身</button></div>
+ <div class="tabs"><button data-section="face">脸型</button><button data-section="eyes">眼睛</button><button data-section="brow">眉额</button><button data-section="nose">鼻子</button><button data-section="mouth">嘴唇</button><button data-section="body">全身</button></div>
  <div class="controls" id="controls"></div>
  <div class="base"><button id="reset">重置本组</button><button id="neutral">中立形体</button></div>
 </aside>

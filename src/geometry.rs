@@ -4,170 +4,10 @@ use sha2::{Digest, Sha256};
 use std::collections::{BTreeMap, BTreeSet};
 
 const MANIFEST: &str = include_str!("../docs/makehuman-sources.json");
-const FILES: [(&str, &[u8]); 33] = [
-    ("base.obj", include_bytes!("../assets/base.obj")),
-    ("default.mhskel", include_bytes!("../assets/default.mhskel")),
-    (
-        "default_weights.mhw",
-        include_bytes!("../assets/default_weights.mhw"),
-    ),
-    (
-        "measure-shoulder-dist-decr.target",
-        include_bytes!("../assets/measure-shoulder-dist-decr.target"),
-    ),
-    (
-        "measure-shoulder-dist-incr.target",
-        include_bytes!("../assets/measure-shoulder-dist-incr.target"),
-    ),
-    (
-        "nose-width1-decr.target",
-        include_bytes!("../assets/nose-width1-decr.target"),
-    ),
-    (
-        "nose-width1-incr.target",
-        include_bytes!("../assets/nose-width1-incr.target"),
-    ),
-    (
-        "head-scale-horiz-decr.target",
-        include_bytes!("../assets/head-scale-horiz-decr.target"),
-    ),
-    (
-        "head-scale-horiz-incr.target",
-        include_bytes!("../assets/head-scale-horiz-incr.target"),
-    ),
-    (
-        "head-fat-decr.target",
-        include_bytes!("../assets/head-fat-decr.target"),
-    ),
-    (
-        "head-fat-incr.target",
-        include_bytes!("../assets/head-fat-incr.target"),
-    ),
-    (
-        "chin-width-decr.target",
-        include_bytes!("../assets/chin-width-decr.target"),
-    ),
-    (
-        "chin-width-incr.target",
-        include_bytes!("../assets/chin-width-incr.target"),
-    ),
-    (
-        "chin-prominent-decr.target",
-        include_bytes!("../assets/chin-prominent-decr.target"),
-    ),
-    (
-        "chin-prominent-incr.target",
-        include_bytes!("../assets/chin-prominent-incr.target"),
-    ),
-    (
-        "nose-scale-depth-decr.target",
-        include_bytes!("../assets/nose-scale-depth-decr.target"),
-    ),
-    (
-        "nose-scale-depth-incr.target",
-        include_bytes!("../assets/nose-scale-depth-incr.target"),
-    ),
-    (
-        "mouth-scale-horiz-decr.target",
-        include_bytes!("../assets/mouth-scale-horiz-decr.target"),
-    ),
-    (
-        "mouth-scale-horiz-incr.target",
-        include_bytes!("../assets/mouth-scale-horiz-incr.target"),
-    ),
-    (
-        "measure-upperarm-length-decr.target",
-        include_bytes!("../assets/measure-upperarm-length-decr.target"),
-    ),
-    (
-        "measure-upperarm-length-incr.target",
-        include_bytes!("../assets/measure-upperarm-length-incr.target"),
-    ),
-    (
-        "measure-lowerarm-length-decr.target",
-        include_bytes!("../assets/measure-lowerarm-length-decr.target"),
-    ),
-    (
-        "measure-lowerarm-length-incr.target",
-        include_bytes!("../assets/measure-lowerarm-length-incr.target"),
-    ),
-    (
-        "measure-upperleg-height-decr.target",
-        include_bytes!("../assets/measure-upperleg-height-decr.target"),
-    ),
-    (
-        "measure-upperleg-height-incr.target",
-        include_bytes!("../assets/measure-upperleg-height-incr.target"),
-    ),
-    (
-        "measure-lowerleg-height-decr.target",
-        include_bytes!("../assets/measure-lowerleg-height-decr.target"),
-    ),
-    (
-        "measure-lowerleg-height-incr.target",
-        include_bytes!("../assets/measure-lowerleg-height-incr.target"),
-    ),
-    (
-        "l-eye-trans-in.target",
-        include_bytes!("../assets/l-eye-trans-in.target"),
-    ),
-    (
-        "l-eye-trans-out.target",
-        include_bytes!("../assets/l-eye-trans-out.target"),
-    ),
-    (
-        "r-eye-trans-in.target",
-        include_bytes!("../assets/r-eye-trans-in.target"),
-    ),
-    (
-        "r-eye-trans-out.target",
-        include_bytes!("../assets/r-eye-trans-out.target"),
-    ),
-    (
-        "head-oval.target",
-        include_bytes!("../assets/head-oval.target"),
-    ),
-    (
-        "head-square.target",
-        include_bytes!("../assets/head-square.target"),
-    ),
-];
+#[path = "geometry/assets.rs"]
+mod embedded;
+use embedded::{FILES, MANIFEST_DIGEST, MORPHS};
 const COMMIT: &str = "a8bc2d54ff0ac92e78ff71431b1023eda42bf482";
-const SOURCE_HASHES: [&str; 33] = [
-    "8e761e6624b8f54536409135d1636da63b32486a90d4897f84e121d144f6fb4c",
-    "99f179bce0aa850b45d4191a1d0d234c5851f881c057439470ded3bddf729a24",
-    "0f3641d651ae3d00ad6b4ccee43142edb109d3bd909d27d9e4139ef1beed8625",
-    "15034d390da69ce7a3e46dfee0e248d0649bf6fc0bfec575b4cacf48b7a1ba5a",
-    "af7394300c91d64fb0b032377aae72e546c778d1d5c00daed88858c04ee9150b",
-    "91a63986af9115fe944f2a3f1177e1eed2ebe8cdd9037a4734d95bd36231d9f4",
-    "d340bc76601f9061826849d2fc9146ba6fbf7ee0604799849a417c934f53bea0",
-    "cadb55b340cb94e96131860beb68b2e46204fccc7ee8f963f66cc9d22b03af0c",
-    "31830f645c194c9451cb5f59cffb8e1d2a1c8fb215afb0c2ab36028b2c24570d",
-    "00473b6069f9cf6c05a2f1fd0c0bae20bb4ec45e9552bb5695f1d1533f3cc119",
-    "075d18cdfea9e781ae0152132bfea97ea9b901ffdece8d5e6866cb1744f10056",
-    "ac081bd1652c203fc8973f20988a868a423a49f1fe6449cb974727fd46c26af1",
-    "deef506bfe1883d9d4c38667332c9970785226566efbae4724fd3d60c02efcf4",
-    "071afc623e6feb38afa5dde7abca83710c062bf1281e30a51fa42a6fbacfc00e",
-    "d2493ca5f69aabeb8557d77a56c49cfcf2062ff90c0cad03073d87990d11448b",
-    "b46c35046c9c451b7ffe77acc0573bd945d7c6acaefe43d8c21912d4ce1a6e4c",
-    "6bb03c3065e048d6e9abbcfa58961bfbe1753a307be0d3de477cac6aeaf5f750",
-    "07a9ef160755467a470bd0a1df035143d83ebddbc12e4612e69e93a64644405c",
-    "ccfc39cca249883ebc46af6f2c96c4130df13a67ebce30a2550af17a48637770",
-    "abe56f2b05ed531af994f50549730183bbc00b868ddc96aceb296ab997fbea44",
-    "274fef021ec84e4f646e82aa1df39fe9cc781fc872f0159ee815a04f970248a9",
-    "87287a1546234e55b7081192659a335af0ac0ff88bdebb732577352a088d87fa",
-    "6a5c5d34fbc5051f75d6c3511911f7542da96b8ae9cdbcbccf346411a9bf1afb",
-    "fb17a93a653d16b59c20c2e48eac01338e6025f5097484c5c55038213130aee5",
-    "e532edd028160842297d4acf77ea961cb5a3016e29d6077bc35464ed6a4bd567",
-    "267a461a42209dc1547fba016179646d38f9148fa177867e234b6018a404e98a",
-    "b76887923140e6fbf91d3488f10faff33f9ad0269e614061592ba324e9384d7b",
-    "a92495e3f6cda144b3c37cc07734ee2735934d263e8c20e4b5763b21650ce26b",
-    "ca961a4637517aeb689fa351e9d36abb3c04108a2870b26220f3c8cda027bdee",
-    "4c494f3503b219b07782ebf78132da81f2b5711232825cf261dcd1ca57add3d6",
-    "02143e686611f18d36915ee70082234e37db3d38a791cb8e1a46c0c56c4be43c",
-    "a17cd3a600588a344babe520fbd4d4edcb096db3328051fe692dfb997a1a678d",
-    "001d0d135d964daf4ad99ba46a0f77c5bc2378f04e53c2b5a20242ab19cbf265",
-];
 type Point = [f64; 3];
 type Target = Vec<(usize, Point)>;
 pub struct Pack {
@@ -178,6 +18,13 @@ pub struct Pack {
     targets: Vec<Target>,
     joints: Vec<Vec<usize>>,
     ground: f64,
+    morphs: Vec<Morph>,
+}
+struct Morph {
+    key: &'static str,
+    negative: Vec<usize>,
+    positive: Vec<usize>,
+    amplitude: f64,
 }
 #[derive(Clone, Debug)]
 pub struct Mesh {
@@ -214,10 +61,14 @@ fn validate(manifest: &str, files: &[(&str, &[u8])]) -> Result<String, String> {
     let entries = m["files"]
         .as_array()
         .ok_or("missing asset manifest files")?;
-    if entries.len() != 33 || files.len() != 33 {
-        return Err("expected 33 source assets".into());
+    if entries.len() != 133 || files.len() != 133 {
+        return Err("expected 133 source assets".into());
     }
-    for (slot, (name, bytes)) in files.iter().enumerate() {
+    let digest = hash(&serde_json::to_vec(&m).map_err(|e| e.to_string())?);
+    if digest != MANIFEST_DIGEST {
+        return Err("untrusted canonical asset manifest SHA-256".into());
+    }
+    for (name, bytes) in files {
         let entry = entries
             .iter()
             .find(|e| {
@@ -233,7 +84,7 @@ fn validate(manifest: &str, files: &[(&str, &[u8])]) -> Result<String, String> {
         if entry["url"] != expected_url || entry["license"] != "CC0-1.0" {
             return Err(format!("invalid source or CC0 declaration: {name}"));
         }
-        if entry["sha256"] != SOURCE_HASHES[slot] || hash(bytes) != SOURCE_HASHES[slot] {
+        if entry["sha256"] != hash(bytes) {
             return Err(format!(
                 "SHA-256 mismatch: {name}; requires ordered topology at {COMMIT}"
             ));
@@ -396,6 +247,41 @@ impl Pack {
                     })
             })
             .collect::<Result<Vec<_>, _>>()?;
+        // Resolve the declarative paths once. The only executable asset paths are fixed
+        // include_bytes! declarations above; neither manifests nor callers perform IO.
+        let mut morphs = Vec::new();
+        for &(key, path, negative, positive, amplitude) in MORPHS {
+            let resolve = |suffix: &str| -> Result<Vec<usize>, String> {
+                let mut indices = Vec::new();
+                for side in if path.contains('*') {
+                    &["l", "r"][..]
+                } else {
+                    &[""][..]
+                } {
+                    let stem = path
+                        .rsplit('/')
+                        .next()
+                        .ok_or("invalid target stem")?
+                        .replace('*', side);
+                    let filename = format!("{stem}-{suffix}.target");
+                    let index = FILES
+                        .iter()
+                        .position(|(name, _)| *name == filename)
+                        .ok_or_else(|| format!("missing declared target {filename}"))?;
+                    if index < 3 {
+                        return Err("invalid morph binding".into());
+                    }
+                    indices.push(index - 3);
+                }
+                Ok(indices)
+            };
+            morphs.push(Morph {
+                key,
+                negative: resolve(negative)?,
+                positive: resolve(positive)?,
+                amplitude,
+            });
+        }
         let ground = body
             .iter()
             .map(|&i| base[i][1])
@@ -408,6 +294,7 @@ impl Pack {
             targets,
             joints,
             ground,
+            morphs,
         })
     }
     pub fn evaluate(&self, shoulder: f64, nose: f64) -> Result<Mesh, String> {
@@ -582,6 +469,32 @@ impl Pack {
                 }
             }
         }
+        // New face controls preserve all three authentic displacement axes. A fixed
+        // smooth lower mask removes neck/body leakage; a fixed upper mask freezes the
+        // crown. Masks depend only on neutral topology, keeping studio delta sampling linear.
+        for morph in &self.morphs {
+            let value = get(morph.key);
+            if value == 0.0 {
+                continue;
+            }
+            let indices = if value < 0.0 {
+                &morph.negative
+            } else {
+                &morph.positive
+            };
+            for &slot in indices {
+                for &(i, d) in &self.targets[slot] {
+                    let y = self.base[i][1];
+                    let lower = ((y - 5.8) / 0.35).clamp(0.0, 1.0);
+                    let upper = ((8.3 - y) / 0.3).clamp(0.0, 1.0);
+                    let mask =
+                        lower * lower * (3.0 - 2.0 * lower) * upper * upper * (3.0 - 2.0 * upper);
+                    for axis in 0..3 {
+                        p[i][axis] += d[axis] * value.abs() * morph.amplitude * mask;
+                    }
+                }
+            }
+        }
         let ground = self
             .body
             .iter()
@@ -673,6 +586,108 @@ impl Pack {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn v021_all_controls_effective_isolated_and_linear() {
+        let pack = Pack::load().unwrap();
+        let neutral = pack.shape(&BTreeMap::new()).unwrap();
+        assert_eq!(pack.morphs.len(), 37);
+        for morph in &pack.morphs {
+            for sign in [-1.0, 1.0] {
+                let full = pack
+                    .shape(&BTreeMap::from([(morph.key.into(), sign)]))
+                    .unwrap();
+                let half = pack
+                    .shape(&BTreeMap::from([(morph.key.into(), sign * 0.5)]))
+                    .unwrap();
+                assert_ne!(full.positions, neutral.positions, "inactive {}", morph.key);
+                assert_eq!(full.scale, neutral.scale, "rescaled body: {}", morph.key);
+                assert_eq!(full.height_cm, neutral.height_cm);
+                for (local, &source) in pack.body.iter().enumerate() {
+                    let y = pack.base[source][1];
+                    if y <= 5.8 || y >= 8.3 {
+                        assert_eq!(
+                            full.positions[local], neutral.positions[local],
+                            "escaped face/crown mask: {}",
+                            morph.key
+                        );
+                    }
+                    for axis in 0..3 {
+                        let midpoint =
+                            (full.positions[local][axis] + neutral.positions[local][axis]) * 0.5;
+                        assert!(
+                            (half.positions[local][axis] - midpoint).abs() < 2e-7,
+                            "nonlinear: {}",
+                            morph.key
+                        );
+                    }
+                }
+            }
+        }
+        let mut legacy = BTreeMap::from([
+            ("shoulder_width".into(), 0.5),
+            ("nose_width".into(), -0.5),
+            ("face_width".into(), 0.3),
+            ("height_cm".into(), 180.0),
+            ("leg_length".into(), 0.4),
+        ]);
+        let expected = pack.shape(&legacy).unwrap();
+        for morph in &pack.morphs {
+            legacy.insert(morph.key.into(), 0.0);
+        }
+        assert_eq!(expected.positions, pack.shape(&legacy).unwrap().positions);
+    }
+    #[test]
+    fn v021_eye_corners_follow_anatomical_inner_outer_and_up() {
+        let pack = Pack::load().unwrap();
+        let center = |key: &str| {
+            let morph = pack.morphs.iter().find(|m| m.key == key).unwrap();
+            let mut weight = 0.0;
+            let mut x = 0.0;
+            let mut y = 0.0;
+            for &slot in &morph.positive {
+                for &(i, d) in &pack.targets[slot] {
+                    let w = d[1].abs();
+                    weight += w;
+                    x += pack.base[i][0].abs() * w;
+                    y += d[1];
+                }
+            }
+            assert!(y > 0.0);
+            x / weight
+        };
+        assert!(center("eye_inner") < 0.25);
+        assert!(center("eye_outer") > 0.4);
+    }
+    #[test]
+    fn v021_mixed_fifty_control_extremes_remain_valid() {
+        let pack = Pack::load().unwrap();
+        let mut seed = 33u64;
+        for sample in 0..80 {
+            let mut values = BTreeMap::new();
+            for key in crate::params::KEYS {
+                seed = seed.wrapping_mul(6364136223846793005).wrapping_add(1);
+                values.insert(
+                    key.to_string(),
+                    if key == "height_cm" {
+                        if sample % 2 == 0 {
+                            145.0
+                        } else {
+                            192.0
+                        }
+                    } else if seed >> 63 == 0 {
+                        -1.0
+                    } else {
+                        1.0
+                    },
+                );
+            }
+            let mesh = pack.shape(&values).unwrap();
+            assert_eq!(mesh.positions.len(), 13380);
+            assert!(mesh.positions.iter().flatten().all(|n| n.is_finite()));
+            assert!(mesh.normals.iter().flatten().all(|n| n.is_finite()));
+            assert!((mesh.height_cm - values["height_cm"]).abs() < 1e-10);
+        }
+    }
     #[test]
     fn v02_neutral_legacy_face_isolation_and_height() {
         let pack = Pack::load().unwrap();

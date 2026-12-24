@@ -16,6 +16,7 @@ use std::{
 
 pub const PACK: &str = "mh-reference";
 const LEGACY_DIGEST: &str = "bca0ce43e537e9dc6d50eceb8cbb16ba69fb796065293adfb99dbe8276fb46d5";
+const V02_DIGEST: &str = "5ebc57cabe3fbade4a6fdfa581b3b55dab287ce51ebe4e208a1d414f2c1fb797";
 type Values = BTreeMap<String, f64>;
 #[derive(Clone, Serialize, Deserialize, PartialEq)]
 #[serde(deny_unknown_fields)]
@@ -63,8 +64,8 @@ impl Card {
         let mut values = params::defaults();
         values.extend(overrides(args)?);
         Ok(Self {
-            schema_version: 2,
-            evaluator_version: "0.2".into(),
+            schema_version: 3,
+            evaluator_version: "0.2.1".into(),
             asset_pack: AssetRef {
                 id: PACK.into(),
                 digest: pack.digest.clone(),
@@ -75,10 +76,10 @@ impl Card {
         })
     }
     fn validate(&self, pack: &Pack) -> Result<(), Value> {
-        if self.schema_version != 2 || self.evaluator_version != "0.2" {
+        if self.schema_version != 3 || self.evaluator_version != "0.2.1" {
             return Err(error(
                 "unsupported_card_version",
-                "Expected schema 2 and evaluator 0.2",
+                "Expected schema 3 and evaluator 0.2.1",
             ));
         }
         if self.asset_pack.id != PACK || self.asset_pack.digest != pack.digest {
@@ -102,35 +103,43 @@ impl Card {
         validate_values(&self.values, &params::KEYS)?;
         Ok(())
     }
-    /// Only the exact released v0.1 format and asset fingerprint may migrate.
+    /// Only exact released legacy formats and asset fingerprints may migrate.
     /// The caller owns this deserialized copy; the source file is never rewritten.
     fn migrate(&mut self, pack: &Pack) -> Result<bool, Value> {
-        if self.schema_version != 1 {
-            return Ok(false);
-        }
-        if self.evaluator_version != "0.1" {
+        let (keys, evaluator, digest): (&[&str], &str, &str) = match self.schema_version {
+            1 => (&["shoulder_width", "nose_width"], "0.1", LEGACY_DIGEST),
+            2 => (&params::V02_KEYS, "0.2", V02_DIGEST),
+            _ => return Ok(false),
+        };
+        if self.evaluator_version != evaluator {
             return Err(error(
                 "unsupported_card_version",
-                "Schema 1 requires evaluator 0.1",
+                format!(
+                    "Schema {} requires evaluator {evaluator}",
+                    self.schema_version
+                ),
             ));
         }
-        if self.asset_pack.id != PACK || self.asset_pack.digest != LEGACY_DIGEST {
+        if self.asset_pack.id != PACK || self.asset_pack.digest != digest {
             return Err(error(
                 "asset_mismatch",
-                "Only the authentic v0.1 asset fingerprint can migrate",
+                format!("Only the authentic v{evaluator} asset fingerprint can migrate"),
             ));
         }
-        validate_values(&self.values, &["shoulder_width", "nose_width"])?;
-        if self.locked.iter().enumerate().any(|(i, k)| {
-            !["shoulder_width", "nose_width"].contains(&k.as_str()) || self.locked[..i].contains(k)
-        }) {
+        validate_values(&self.values, keys)?;
+        if self
+            .locked
+            .iter()
+            .enumerate()
+            .any(|(i, k)| !keys.contains(&k.as_str()) || self.locked[..i].contains(k))
+        {
             return Err(error("invalid_card", "Invalid legacy parameter locks"));
         }
         let mut values = params::defaults();
         values.extend(self.values.clone());
         self.values = values;
-        self.schema_version = 2;
-        self.evaluator_version = "0.2".into();
+        self.schema_version = 3;
+        self.evaluator_version = "0.2.1".into();
         self.asset_pack.digest = pack.digest.clone();
         Ok(true)
     }
@@ -180,6 +189,17 @@ fn overrides(args: &Value) -> Result<Values, Value> {
         }
     }
     Ok(values)
+}
+
+fn parameter_catalog(group: Option<&str>) -> Value {
+    let mut catalog = params::catalog();
+    if let Some(group) = group {
+        catalog["parameters"]
+            .as_array_mut()
+            .expect("parameter catalog array")
+            .retain(|parameter| parameter["group"].as_str() == Some(group));
+    }
+    catalog
 }
 
 struct Character {
@@ -364,7 +384,7 @@ impl Session {
             return Err(error("unknown_pack", "Use mh-reference"));
         }
         if name == "list_parameters" {
-            let mut catalog = params::catalog();
+            let mut catalog = parameter_catalog(a["group"].as_str());
             catalog["pack_id"] = json!(PACK);
             catalog["digest"] = json!(self.pack.digest);
             catalog["frames"] = json!(["body", "head"]);
@@ -377,6 +397,8 @@ impl Session {
             } else {
                 self.load(a["card_id"].as_str().unwrap())?
             };
+            let source_schema = card.schema_version;
+            let source_evaluator = card.evaluator_version.clone();
             let migrated = if name == "load_character" {
                 card.migrate(&self.pack)?
             } else {
@@ -392,7 +414,7 @@ impl Session {
             let id = format!("c{}-{}", new_id(), self.actors.len() + 1);
             let mut out = actor.info(&id);
             if migrated {
-                out["migration"] = json!({"from_schema_version":1,"from_evaluator_version":"0.1","to_schema_version":2,"to_evaluator_version":"0.2","source_card_unchanged":true,"message":"Loaded an authentic v0.1 card into v0.2 with defaults for new parameters. Save to create a new v0.2 card; the original is unchanged."});
+                out["migration"] = json!({"from_schema_version":source_schema,"from_evaluator_version":source_evaluator,"to_schema_version":3,"to_evaluator_version":"0.2.1","source_card_unchanged":true,"message":format!("Loaded an authentic v{source_evaluator} card into v0.2.1 with defaults for new parameters. Save to create a new schema 3 card; the original is unchanged.")});
             }
             self.actors.insert(id, actor);
             return Ok((out, None));
@@ -449,7 +471,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn v02_cards_presets_and_legacy_migration_are_strict() {
+    fn v021_cards_presets_and_v01_migration_are_strict() {
         let pack = Pack::load().unwrap();
         let card = Card::new(
             &pack,
@@ -500,7 +522,8 @@ mod tests {
         let mut migrated: Card = serde_json::from_value(legacy.clone()).unwrap();
         assert!(migrated.migrate(&pack).unwrap());
         migrated.validate(&pack).unwrap();
-        assert_eq!(migrated.schema_version, 2);
+        assert_eq!(migrated.schema_version, 3);
+        assert_eq!(migrated.evaluator_version, "0.2.1");
         assert_eq!(migrated.values["shoulder_width"], 0.5);
         assert_eq!(migrated.values["nose_width"], -0.5);
         assert_eq!(migrated.values["height_cm"], 166.589);
@@ -530,6 +553,96 @@ mod tests {
             "\"nose_width\":-0.5,\"nose_width\":0.5",
         );
         assert!(serde_json::from_str::<Card>(&duplicate).is_err());
+    }
+
+    #[test]
+    fn v02_migration_authenticates_full_legacy_values_and_locks() {
+        let pack = Pack::load().unwrap();
+        let values: Values = params::defaults()
+            .into_iter()
+            .filter(|(key, _)| params::V02_KEYS.contains(&key.as_str()))
+            .collect();
+        let mut legacy = json!({"schema_version":2,"evaluator_version":"0.2","asset_pack":{"id":PACK,"digest":V02_DIGEST},"name":"v0.2 角色","values":values,"locked":["height_cm","face_width"]});
+        legacy["values"]["height_cm"] = json!(179.5);
+        legacy["values"]["face_width"] = json!(-0.5);
+        let original = serde_json::to_vec(&legacy).unwrap();
+        let mut migrated: Card = serde_json::from_slice(&original).unwrap();
+        assert!(migrated.migrate(&pack).unwrap());
+        migrated.validate(&pack).unwrap();
+        assert_eq!(migrated.schema_version, 3);
+        assert_eq!(migrated.evaluator_version, "0.2.1");
+        assert_eq!(migrated.asset_pack.digest, pack.digest);
+        assert_eq!(migrated.values.len(), 50);
+        for key in params::KEYS {
+            assert_eq!(
+                migrated.values[key],
+                if params::V02_KEYS.contains(&key) {
+                    legacy["values"][key].as_f64().unwrap()
+                } else {
+                    params::defaults()[key]
+                }
+            );
+        }
+        assert_eq!(migrated.locked, vec!["height_cm", "face_width"]);
+        assert_eq!(serde_json::to_vec(&legacy).unwrap(), original);
+        let mut failures = Vec::new();
+        for (path, value) in [
+            ("evaluator_version", json!("0.2.1")),
+            ("locked", json!(["eye_size"])),
+            ("locked", json!(["face_width", "face_width"])),
+        ] {
+            let mut bad = legacy.clone();
+            bad[path] = value;
+            failures.push(bad);
+        }
+        for (key, value) in [
+            ("id", json!("other")),
+            ("digest", json!(LEGACY_DIGEST)),
+            ("digest", json!("untrusted")),
+        ] {
+            let mut bad = legacy.clone();
+            bad["asset_pack"][key] = value;
+            failures.push(bad);
+        }
+        let mut bad = legacy.clone();
+        bad["values"].as_object_mut().unwrap().remove("nose_width");
+        failures.push(bad);
+        let mut bad = legacy.clone();
+        bad["values"]["eye_size"] = json!(0.);
+        failures.push(bad);
+        let mut bad = legacy.clone();
+        bad["values"]["height_cm"] = json!(192.01);
+        failures.push(bad);
+        for bad in failures {
+            let mut card: Card = serde_json::from_value(bad).unwrap();
+            let before = serde_json::to_value(&card).unwrap();
+            assert!(card.migrate(&pack).is_err());
+            assert_eq!(serde_json::to_value(card).unwrap(), before);
+        }
+    }
+
+    #[test]
+    fn catalog_group_filters_only_parameters() {
+        let full = parameter_catalog(None);
+        assert_eq!(full["parameters"].as_array().unwrap().len(), 50);
+        let mut total = 0;
+        for group in ["face", "eyes", "brow", "nose", "mouth", "body"] {
+            let mut expected = full.clone();
+            expected["parameters"]
+                .as_array_mut()
+                .unwrap()
+                .retain(|p| p["group"] == group);
+            let filtered = parameter_catalog(Some(group));
+            assert_eq!(filtered, expected);
+            let count = filtered["parameters"].as_array().unwrap().len();
+            assert!(count > 0);
+            if group == "body" {
+                assert_eq!(count, 4);
+            }
+            total += count;
+        }
+        assert_eq!(total, 50);
+        assert_eq!(parameter_catalog(None), params::catalog());
     }
 
     #[test]

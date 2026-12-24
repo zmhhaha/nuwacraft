@@ -117,6 +117,102 @@ class Client:
 
 
 class Acceptance(unittest.TestCase):
+    def test_v021_controls_and_migration(self):
+        groups = {
+            "face": {"face_width", "face_shape", "cheeks", "jaw_width", "chin_depth", "cheekbones", "cheek_volume", "cheek_height", "chin_height", "chin_cleft", "jaw_depth", "ear_size"},
+            "eyes": {"eye_spacing", "eye_size", "eye_y", "eye_opening", "eye_inner", "eye_outer", "eyelid_height", "eyelid_curve", "eye_bag", "eye_bag_height"},
+            "brow": {"brow_height", "brow_depth", "brow_angle", "temple", "forehead_depth"},
+            "nose": {"nose_width", "nose_depth", "nose_tip_angle", "nose_tip_width", "nose_flare", "nostril_width", "nostril_angle", "nose_bridge", "nose_height", "nose_length"},
+            "mouth": {"mouth_width", "mouth_y", "mouth_depth", "lip_upper", "lip_lower", "mouth_corners", "cupid_bow", "cupid_width", "philtrum"},
+            "body": {"shoulder_width", "arm_length", "leg_length", "height_cm"},
+        }
+        all_keys = set().union(*groups.values())
+        self.assertEqual(len(all_keys), 50)
+        with tempfile.TemporaryDirectory(prefix="nuwacraft-v021-") as tmp:
+            root = pathlib.Path(tmp).resolve()
+            client = Client(BINARY, root)
+            try:
+                listing = client.ok("list_parameters", pack_id="mh-reference")
+                all_params = {p["name"]: p for p in listing["parameters"]}
+                self.assertEqual(set(all_params), all_keys)
+                for group, expected in groups.items():
+                    result = client.ok("list_parameters", pack_id="mh-reference", group=group)
+                    self.assertEqual({p["name"] for p in result["parameters"]}, expected, group)
+                state = client.ok("create_character", pack_id="mh-reference", name="control checks")
+                cid = state["character_id"]
+
+                def get():
+                    return client.ok("get_character", character_id=cid)
+
+                def edit(values):
+                    client.ok("edit_character", character_id=cid, if_revision=get()["revision"], values=values)
+
+                def positions():
+                    result = client.ok("export_character", character_id=cid, revision=get()["revision"], format="glb")
+                    uri = urlsplit(result["uri"])
+                    self.assertEqual(uri.scheme, "file")
+                    path = pathlib.Path(url2pathname(uri.path)).resolve()
+                    self.assertTrue(path.is_relative_to(root))
+                    return glb_positions(path.read_bytes())
+
+                neutral = positions()
+                cutoff = min(p[1] for p in neutral) + 0.7 * (max(p[1] for p in neutral) - min(p[1] for p in neutral))
+                below = [i for i, point in enumerate(neutral) if point[1] < cutoff]
+                self.assertTrue(below)
+                for group, names in groups.items():
+                    for key in sorted(names):
+                        with self.subTest(group=group, parameter=key):
+                            info = all_params[key]
+                            edit({key: info["min"]})
+                            min_points = positions()
+                            min_height = get()["measurements"]["height_cm"]
+                            edit({key: info["max"]})
+                            max_points = positions()
+                            max_height = get()["measurements"]["height_cm"]
+                            self.assertEqual(len(min_points), len(max_points))
+                            displacement = max(abs(a - b) for p, q in zip(min_points, max_points) for a, b in zip(p, q))
+                            self.assertGreater(displacement, 1e-6, key)
+                            if group != "body":
+                                self.assertAlmostEqual(min_height, max_height, delta=0.00001, msg=key)
+                                for index in below:
+                                    for a, b in zip(min_points[index], max_points[index]):
+                                        self.assertAlmostEqual(a, b, delta=1e-6, msg=key)
+                            edit({key: info["default"]})
+
+                saved = client.ok("save_character", character_id=cid, revision=get()["revision"])
+                cards = root / "cards"
+                card = json.loads((cards / (saved["card_id"] + ".json")).read_bytes())
+                self.assertEqual(card["schema_version"], 3)
+                self.assertEqual(card["evaluator_version"], "0.2.1")
+                self.assertEqual(set(card["values"]), all_keys)
+                source = pathlib.Path(__file__).resolve().parent.parent / "docs" / "samples" / "card.json"
+                legacy01 = json.loads(source.read_bytes())
+                legacy02_values = {key: (166.589 if key == "height_cm" else 0.0)
+                                   for key in {"shoulder_width", "nose_width", "face_width", "face_shape", "cheeks", "eye_spacing", "jaw_width", "chin_depth", "nose_depth", "mouth_width", "arm_length", "leg_length", "height_cm"}}
+                legacy02_values.update({"face_width": 0.4, "leg_length": -0.3})
+                legacy02 = {"schema_version": 2, "evaluator_version": "0.2", "name": "v02 migration",
+                            "asset_pack": {"id": "mh-reference", "digest": "5ebc57cabe3fbade4a6fdfa581b3b55dab287ce51ebe4e208a1d414f2c1fb797"},
+                            "values": legacy02_values, "locked": ["face_width"]}
+                for label, old in (("v01", legacy01), ("v02", legacy02)):
+                    path = cards / (label + ".json")
+                    raw = json.dumps(old, ensure_ascii=False).encode("utf-8")
+                    path.write_bytes(raw)
+                    loaded = client.ok("load_character", card_id=label)
+                    self.assertEqual(set(loaded["values"]), all_keys)
+                    for key, value in old["values"].items():
+                        self.assertEqual(loaded["values"][key], value, (label, key))
+                    self.assertEqual(loaded["locked"], old["locked"])
+                    for key in all_keys - set(old["values"]):
+                        self.assertEqual(loaded["values"][key], all_params[key]["default"], (label, key))
+                    self.assertEqual(path.read_bytes(), raw)
+                    cid = loaded["character_id"]
+                    migrated_geometry = positions()
+                    equivalent = client.ok("create_character", pack_id="mh-reference", name="migration comparison", values=old["values"])
+                    cid = equivalent["character_id"]
+                    self.assertEqual(positions(), migrated_geometry, label)
+            finally:
+                client.close()
+
     def test_v02_presets_geometry_and_compatibility(self):
         parameters = {"shoulder_width", "nose_width", "face_width", "face_shape", "cheeks",
                       "eye_spacing", "jaw_width", "chin_depth", "nose_depth", "mouth_width",
@@ -146,7 +242,7 @@ class Acceptance(unittest.TestCase):
                     return glb_positions(path.read_bytes())
 
                 neutral = create()
-                self.assertEqual(set(neutral["values"]), parameters)
+                self.assertTrue(parameters <= set(neutral["values"]))
                 self.assertAlmostEqual(neutral["values"]["height_cm"], 166.589, delta=0.001)
                 for key in parameters - {"height_cm"}:
                     self.assertEqual(neutral["values"][key], 0, key)
@@ -156,7 +252,7 @@ class Acceptance(unittest.TestCase):
                 for name in ("willow", "ember", "stone"):
                     state = create(preset=name)
                     presets[name] = state
-                    self.assertEqual(set(state["values"]), parameters)
+                    self.assertTrue(parameters <= set(state["values"]))
                     overridden = create(preset=name, values={"nose_width": 0.123})
                     self.assertAlmostEqual(overridden["values"]["nose_width"], 0.123)
                     for key in parameters - {"nose_width"}:
@@ -222,7 +318,7 @@ class Acceptance(unittest.TestCase):
                 legacy = client.ok("load_character", card_id="legacy")
                 self.assertEqual(legacy["values"]["shoulder_width"], card["values"]["shoulder_width"])
                 self.assertEqual(legacy["values"]["nose_width"], card["values"]["nose_width"])
-                self.assertEqual(set(legacy["values"]), parameters)
+                self.assertTrue(parameters <= set(legacy["values"]))
                 same = create(values=card["values"])
                 self.assertEqual(positions(legacy["character_id"]), positions(same["character_id"]))
                 for key, value in (("schema_version", 999), ("evaluator_version", "999.0")):

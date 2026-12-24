@@ -76,7 +76,16 @@ pub fn png(mesh: &Mesh, framing: &str) -> Result<Vec<u8>, String> {
         return Err("Invalid topology or normal count".into());
     }
     let head = framing == "head";
-    let mesh = smooth_preview(mesh, head);
+    let eyes = crate::eyes::fit(mesh);
+    let mut mesh = smooth_preview(mesh, head);
+    let eye_start = mesh.positions.len();
+    mesh.positions.extend(eyes.points);
+    mesh.normals.extend(eyes.normals);
+    mesh.triangles.extend(
+        eyes.triangles
+            .iter()
+            .map(|f| f.map(|a| a + eye_start as u32)),
+    );
     // Baseline asset is meter-scaled, grounded, facing +Z. These are intentionally
     // constants: changing a shape parameter must remain visible at the same scale.
     let (center_y, span) = if head {
@@ -163,6 +172,13 @@ pub fn png(mesh: &Mesh, framing: &str) -> Result<Vec<u8>, String> {
                         .powf(28.0);
                     let light = 0.35 + 0.59 * diffuse + 0.13 * soft + 0.22 * rim;
                     // Sage-jade clay: broad, matte highlights preserve small anatomical relief.
+                    if ids[0] >= eye_start {
+                        let [p, q, r] = ids.map(|idx| eyes.colors[idx - eye_start]);
+                        shade[i] = std::array::from_fn(|k| {
+                            (p[k] * u + q[k] * v + r[k] * w) * (0.73 + 0.25 * diffuse)
+                        });
+                        continue;
+                    }
                     shade[i] = [
                         0.54 * light + 0.065 * spec + 0.055 * rim,
                         0.74 * light + 0.070 * spec + 0.065 * rim,

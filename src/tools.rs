@@ -37,10 +37,10 @@ fn output(parameters: bool) -> Value {
 /// An unwrapped tools array suitable for the `tools/list` response.
 pub fn list() -> Value {
     let specs=[
-        ("list_parameters","List the installed asset pack, parameter ranges, units and supported views.",object(json!({"pack_id":identifier()}),&[])),
+        ("list_parameters","List the installed asset pack, parameter ranges, units, presets and supported views. Optionally filter parameters by group.",object(json!({"pack_id":identifier(),"group":{"type":"string","enum":["face","eyes","brow","nose","mouth","body"]}}),&[])),
         ("create_character","Create an independent character from defaults or an optional preset, with partial absolute values overriding that preset.",object(json!({"pack_id":identifier(),"name":{"type":"string","minLength":1,"maxLength":80},"preset":preset(),"values":values()}),&["pack_id","name"])),
         ("get_character","Read the current character revision, parameters, locks and measurements.",object(json!({"character_id":identifier()}),&["character_id"])),
-        ("edit_character","Atomically apply an optional preset, override it with partial absolute values, and optionally replace locks at an expected revision. Unlock parameters in a separate edit before changing them.",object(json!({"character_id":identifier(),"if_revision":revision(),"preset":preset(),"values":values(),"locked":{"type":"array","items":{"type":"string","enum":params::KEYS},"uniqueItems":true,"maxItems":params::KEYS.len()}}),&["character_id","if_revision","values"])),
+        ("edit_character","Atomically apply an optional preset, override it with partial absolute values, and optionally replace locks at an expected revision. Unlock parameters in a separate edit before changing them.",object(json!({"character_id":identifier(),"if_revision":revision(),"preset":preset(),"values":values(),"locked":{"type":"array","items":{"type":"string","enum":params::KEYS.as_slice()},"uniqueItems":true,"maxItems":params::KEYS.len()}}),&["character_id","if_revision","values"])),
         ("preview_character","Render fixed body or head four-view PNG images of the requested current revision.",object(json!({"character_id":identifier(),"revision":revision(),"framing":{"type":"string","enum":["body","head"]}}),&["character_id","revision","framing"])),
         ("save_character","Save the requested current revision as a new persistent local character card.",object(json!({"character_id":identifier(),"revision":revision()}),&["character_id","revision"])),
         ("load_character","Create a new character instance from a persistent local card, starting at revision one.",object(json!({"card_id":identifier()}),&["card_id"])),
@@ -224,7 +224,7 @@ mod tests {
     }
 
     #[test]
-    fn all_v02_parameters_and_presets_share_the_declared_contract() {
+    fn all_v021_parameters_and_presets_share_the_declared_contract() {
         for key in params::KEYS {
             let bounds = if key == "height_cm" {
                 [145., 192.]
@@ -262,5 +262,46 @@ mod tests {
         ] {
             assert!(validate("edit_character", &args).is_err());
         }
+    }
+
+    #[test]
+    fn group_filter_is_optional_and_only_on_list_parameters() {
+        validate("list_parameters", &json!({})).unwrap();
+        for group in ["face", "eyes", "brow", "nose", "mouth", "body"] {
+            validate("list_parameters", &json!({"group":group})).unwrap();
+            validate(
+                "list_parameters",
+                &json!({"pack_id":"mh-reference","group":group}),
+            )
+            .unwrap();
+        }
+        for group in [
+            json!("head"),
+            json!(""),
+            json!(null),
+            json!(1),
+            json!(["eyes"]),
+        ] {
+            assert!(validate("list_parameters", &json!({"group":group})).is_err());
+        }
+        assert!(validate(
+            "create_character",
+            &json!({"pack_id":"mh-reference","name":"人","group":"eyes"})
+        )
+        .is_err());
+        let schema = list();
+        let create = &schema
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|tool| tool["name"] == "create_character")
+            .unwrap()["inputSchema"];
+        assert_eq!(
+            create["properties"]["values"]["properties"]
+                .as_object()
+                .unwrap()
+                .len(),
+            50
+        );
     }
 }

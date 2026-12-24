@@ -1,6 +1,6 @@
 # MCP 工具与角色卡
 
-[返回首页](../README.md) · v0.2 工具说明
+[返回首页](../README.md) · v0.2.1 工具说明
 
 目标是让任何支持工具调用和图片回传的 MCP 客户端完成一次捏人。没有图像能力的客户端仍可读取测量结果。使用 `nuwacraft mcp` 启动服务。当前内置的资产包为 `mh-reference`。
 
@@ -14,7 +14,7 @@
 
 | 工具 | 参数 | 结果 |
 | --- | --- | --- |
-| `list_parameters` | 可选 `pack_id` | 已安装的资产包、参数范围、默认值、单位、受影响部位及可用视图 |
+| `list_parameters` | 可选 `pack_id` 和 `group` | 已安装的资产包、参数范围、默认值、单位、受影响部位及可用视图 |
 | `create_character` | `pack_id`、`name`，可选 `preset`、`values` | 新实例的 `character_id`、`revision = 1`、完整参数与测量值 |
 | `get_character` | `character_id` | 当前版本、资产包、参数、锁定项和测量值 |
 | `edit_character` | `character_id`、`if_revision`、`values`，可选 `preset`、`locked` | 原子提交，返回当前版本、修改前后值及测量值 |
@@ -27,7 +27,7 @@
 
 ## 参数与角色预设
 
-`list_parameters` 返回参数范围、单位、默认值、推荐取景和预设内容。创建和编辑时可传入 `preset`，先应用预设，再应用 `values`。编辑仅使用预设时传入 `"values": {}`。锁定项与预设冲突时整次拒绝。[全部参数和预设](v0.2.md)可在离线工坊操作。
+`list_parameters` 返回参数范围、单位、默认值、推荐取景和预设内容。创建和编辑时可传入 `preset`，先应用预设，再应用 `values`。编辑仅使用预设时传入 `"values": {}`。锁定项与预设冲突时整次拒绝。[全部参数和预设](v0.2.1.md)可在离线工坊操作。
 
 ## 示例 · 肩宽加一点，鼻子不动
 
@@ -81,7 +81,7 @@
 
 ## 角色卡
 
-v0.2 写入 `schema_version=2`、`evaluator_version="0.2"` 和完整的 13 项参数。读取匹配旧版资产摘要的 v0.1 角色卡时，补齐其余参数的中立值，返回 `migration` 说明。原文件保持不变。
+v0.2.1 写入 `schema_version=3`、`evaluator_version="0.2.1"` 和完整的 50 项参数。读取匹配旧版资产摘要的 v0.1 或 v0.2 角色卡时，补齐其余参数的中立值，返回 `migration` 说明。原文件保持不变。
 
 下面是一个旧版迁移输入示意卡片，`asset_pack.digest` 是占位符，实际保存时由服务写入清单的完整 SHA-256 摘要。卡片只保存可重建人物的输入，派生网格和测量结果在加载时重新求值。
 

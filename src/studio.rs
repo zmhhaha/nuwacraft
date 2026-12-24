@@ -7,6 +7,7 @@ use std::{fs, path::Path};
 
 pub fn generate(pack: &Pack, path: &Path) -> Result<(), String> {
     let base = pack.shape(&params::defaults())?;
+    let base_eyes = nuwacraft::eyes::fit(&base);
     let mut targets = json!({});
     for k in params::KEYS {
         if k == "height_cm" {
@@ -18,12 +19,14 @@ pub fn generate(pack: &Pack, path: &Path) -> Result<(), String> {
             input.insert(k.into(), v);
             let evaluated = pack.shape(&input)?;
             // Sparse tuples of (component index, offset in metres). Undo global scale.
+            let eye = nuwacraft::eyes::fit(&evaluated);
             let mut bytes = Vec::new();
             for (i, (a, b)) in base
                 .positions
                 .iter()
                 .flatten()
-                .zip(evaluated.positions.iter().flatten())
+                .chain(base_eyes.points.iter().flatten())
+                .zip(evaluated.positions.iter().chain(&eye.points).flatten())
                 .enumerate()
             {
                 let offset = (*b as f64 / evaluated.scale - *a as f64) as f32;
@@ -36,7 +39,7 @@ pub fn generate(pack: &Pack, path: &Path) -> Result<(), String> {
         }
         targets[k] = json!(directions);
     }
-    let data = json!({"pack":pack.digest,"base":STANDARD.encode(glb::export(&base)),"targets":targets,"catalog":params::catalog()});
+    let data = json!({"legacyKeys":params::V02_KEYS,"pack":pack.digest,"base":STANDARD.encode(glb::export(&base)),"targets":targets,"catalog":params::catalog()});
     let html = include_str!("demo.html")
         .replace("__STUDIO_DATA__", &data.to_string())
         .replace("__STUDIO_RENDER__", include_str!("studio-render.js"))
