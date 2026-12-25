@@ -1,8 +1,36 @@
 # MCP 工具与角色卡
 
-[返回首页](../README.md) · [v1.0.0 已实现](v1.0.md)
+[返回首页](../README.md) · [v1.1.0 接口说明](v1.1.md) · [v1.0.0 已实现](v1.0.md)
 
-v1.0.0 提供 8 个 MCP 工具和 84 个角色参数。客户端可创建和编辑角色、预览、保存与加载角色卡，并导出带骨架、姿势和相机的 GLB。使用 `nuwacraft mcp` 启动服务，内置资产包为 `mh-reference`。CLI 还提供 `nuwacraft catalog`、`nuwacraft render DIR --card FILE.json` 和 `nuwacraft sequence DIR 4,7,6`。完整版本说明见 [v1.0.0](v1.0.md)。
+v1.1.0 提供 15 个工具和 84 个角色参数。使用 `nuwacraft mcp` 启动本地服务，内置资产包为 `mh-reference`。助手将人物描述整理为 `traits`，服务按固定词表映射到滑块。参阅[完整词表、候选图和尺寸实测](v1.1.md)。
+
+## 选角与拟合
+
+| 工具 | 参数与结果 |
+| --- | --- |
+| `search_parameters` | 可选 `query`、`group`、`limit`。按中文标签、别名或英文名查找，默认最多 12 项，上限 84 |
+| `generate_variants` | 返回 2 至 9 个独立角色和编号图。默认 `count=9`、`seed=0`、`strength=0.8`、`scope=face`。第一格复制当前角色 |
+| `compare_characters` | 当前角色排第一位，`others` 传入另外 1 至 8 个角色的引用。返回编号对照图与相对第一位的差异键 |
+| `blend_characters` | `other` 指定第二人，`amount` 从 0 到 1，默认 0.5。新角色继承第一人的服装、发型、表情、锁定项、身高和姿势 |
+| `measure_character` | 返回中立尺寸。可选 `targets_cm` 传肩宽、胸腰臀围的目标值，返回建议值和残差 |
+| `evaluate_character` | 返回当前姿势的足部接地、画框、骨架、表面质心、衣物锚点和相应提示 |
+| `solve_pose` | `targets` 传手腕或脚踝的世界坐标。返回近似的预设动作、镜向、进度、预览和定位误差 |
+
+以上工具除搜索外，都需要 `character_id` 和 `revision`。对象引用也使用这两个字段。生成和混合可选 `scope`，取 `face`、`body` 或 `both`。生成和对照可选 `framing` 与 `angle`。拟合与姿势搜索只返回建议，需要用 `edit_character` 提交。
+
+```json
+{
+  "name": "create_character",
+  "arguments": {
+    "pack_id": "mh-reference",
+    "name": "清朗体型",
+    "traits": { "build": "lean_athletic", "face_shape": "oval", "eyes": "almond" },
+    "values": { "shoulder_width": 0.25 }
+  }
+}
+```
+
+上例中 `values.shoulder_width` 覆盖语义体型映射出的肩宽。完整可运行示例见[选角脚本](../examples/design_character.py)。
 
 ## 连接和发现
 
@@ -10,14 +38,14 @@ v1.0.0 提供 8 个 MCP 工具和 84 个角色参数。客户端可创建和编�
 
 `stdio` 使用 UTF-8，每行一条 JSON-RPC 消息。标准输出只写协议消息，日志走标准错误。每个工具提供 `inputSchema`，返回的 `structuredContent` 与声明的 `outputSchema` 一致。`content` 中兼容返回一份序列化 JSON 文本，图片作为独立的 `image` 块。
 
-## 工具边界
+## 目录与角色管理
 
 | 工具 | 参数 | 结果 |
 | --- | --- | --- |
-| `list_parameters` | 可选 `pack_id` 和 `group` | 已安装的资产包、参数范围、默认值、单位、受影响部位及可用视图 |
-| `create_character` | `pack_id`、`name`，可选 `preset`、`values` | 新实例的 `character_id`、`revision = 1`、完整参数与测量值 |
+| `list_parameters` | 可选 `pack_id`、`group`、`preset_mode` | 已安装的资产包、参数范围、默认值、单位、受影响部位及可用视图 |
+| `create_character` | `pack_id`、`name`，可选 `preset`、`traits`、`values` | 新实例的 `character_id`、`revision = 1`、完整参数与测量值 |
 | `get_character` | `character_id` | 当前版本、资产包、参数、锁定项和测量值 |
-| `edit_character` | `character_id`、`if_revision`、`values`，可选 `preset`、`locked` | 原子提交，返回当前版本、修改前后值及测量值 |
+| `edit_character` | `character_id`、`if_revision`，另传 `preset`、`traits`、`values`、`locked` 中至少一种 | 原子提交，返回当前版本、修改前后值及测量值 |
 | `preview_character` | `character_id`、`revision`、`framing` | 一张四格 PNG、相机标识、实际渲染的版本及测量值 |
 | `save_character` | `character_id`、`revision` | 新建本地 JSON 角色卡并返回持久 `card_id` |
 | `load_character` | `card_id` | 从卡片建立一个新实例，版本从 1 开始 |
@@ -27,7 +55,9 @@ v1.0.0 提供 8 个 MCP 工具和 84 个角色参数。客户端可创建和编�
 
 ## 参数与角色预设
 
-`list_parameters` 返回 84 个参数的范围、单位、默认值、推荐取景和预设内容。姿势 `pose` 取 0 到 8：中立、抬臂、屈肘、提膝、弓步冲拳、金鸡独立、侧踢、马步、空势；`pose_amount` 为 0 到 1，默认 1。`outfit` 为 0 到 2，支持青色素模、交领练功服和短打。表情参数包括眨眼、张嘴、微笑和眉形情绪。创建和编辑时可传入 `preset`，先应用预设，再应用 `values`。编辑仅使用预设时传入 `"values": {}`。锁定项与预设冲突时整次拒绝。参数目录也可在离线工坊操作。
+`list_parameters` 返回 84 个参数的范围、单位、默认值、推荐取景和预设内容。姿势 `pose` 取 0 到 8：中立、抬臂、屈肘、提膝、弓步冲拳、金鸡独立、侧踢、马步、空势；`pose_amount` 为 0 到 1，默认 1。`outfit` 为 0 到 2，支持青色素模、交领练功服和短打。表情参数包括眨眼、张嘴、微笑和眉形情绪。创建和编辑依次应用 `preset`、`traits`、`values`。可单独提交预设或语义特征。锁定项与预设冲突时整次拒绝。参数目录也可在离线工坊操作。
+
+`preset_mode` 支持 `full`、`names`、`none`。不分组默认返回完整预设，分组默认省略预设数值。
 
 用 `{"group":"hair"}` 查询发型、发色和蓬松度。`hair_style` 取整数 0 至 4，依次对应无发、侧分、挽髻、短发、高马尾。应用 `_face` 预设时保留发型组和身体组。
 

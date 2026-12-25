@@ -6,7 +6,11 @@
 
 NuwaCraft 是一个可离线运行的 Rust 三维捏人工具。你可以用浏览器、命令行或原生 [MCP](https://modelcontextprotocol.io/) 调整同一张角色卡，给人物换装、摆武术动作，导出带骨骼的 GLB。核心功能无需 Blender、Unity 或 Python。
 
-**v1.0.0** 提供 84 项参数，可以独立调整胸腰、四肢和五官。选一个人物，锁定想保留的特征，再试换脸、换装或切换动作方向。离线工坊、命令行和 MCP 都能把最多八招导出成一段带骨骼的 GLB 动画。
+**v1.1.0** 提供 15 个原生 MCP 工具和 84 项可编辑参数。助手可以把描述整理成体型、五官等 10 类特征，生成带编号的候选图，混合两个角色的脸或身形，再按厘米核对目标。角色卡仍可在离线工坊中编辑。
+
+![青岑的四位候选，半侧脸与冲拳对照](docs/selection11.png)
+
+[设计与实测](docs/v1.1.md) · [九张脸](docs/variants11.png) · [九种身形](docs/bodies11.png) · [青岑角色卡](docs/samples/qingcen.json)
 
 ![青柳五式与 InkPose 对应线稿](docs/martial10.png)
 
@@ -43,7 +47,13 @@ args = ["mcp"]
 
 > 用青柳预设创建角色，保留她的脸和发型，换上交领练功服，摆一个侧踢。给我看全身四视图，保存角色卡。再把弓步冲拳、马步架打和侧踢编在一起，导出一段 GLB 动画。
 
-默认数据目录是用户主目录下的 `.nuwacraft`，其中 `cards/` 保存可编辑的角色卡，`exports/` 保存 GLB。可以用 `NUWACRAFT_HOME` 或 `mcp --data-dir DIR` 更改目录，命令行优先。卡片和导出使用支持硬链接的本地文件系统，例如 NTFS。重启后使用保存时返回的 `card_id` 加载。详见 [8 个 MCP 工具](docs/mcp.md)。
+默认数据目录是用户主目录下的 `.nuwacraft`，其中 `cards/` 保存可编辑的角色卡，`exports/` 保存 GLB。可以用 `NUWACRAFT_HOME` 或 `mcp --data-dir DIR` 更改目录，命令行优先。卡片和导出使用支持硬链接的本地文件系统，例如 NTFS。重启后使用保存时返回的 `card_id` 加载。详见 [15 个 MCP 工具](docs/mcp.md)。
+
+也可以直接跑[选角示例](examples/design_character.py)。它用 Python 标准库启动本地 MCP 服务，输出四套九宫格、九张可编辑角色卡和一段三式动画。运行后打开 `output/study/selection.html`，切换正脸、半侧脸、全身和冲拳，选择想继续编辑的人物。
+
+```powershell
+python examples/design_character.py target/release/nuwacraft.exe output/study --pick 5
+```
 
 ## 验收
 
@@ -53,7 +63,7 @@ python tests/acceptance.py target/release/nuwacraft.exe
 node tests/studio.cjs target/release/nuwacraft.exe
 ```
 
-第二项用 Python 标准库测试 MCP，第三项用 Node.js 20+ 对照编辑器与 Rust 的位置、法线和颜色。详见 [v1.0 验收记录](docs/v1.0.md)。
+第二项用 Python 标准库测试 MCP，第三项用 Node.js 20+ 对照编辑器与 Rust 的位置、法线和颜色。详见 [v1.1 验收记录](docs/v1.1.md)。
 
 ## 设计文档
 

@@ -1,3 +1,4 @@
+pub mod anatomy;
 pub mod appearance;
 pub mod expression;
 pub mod eyes;
@@ -9,4 +10,5 @@ pub mod render;
 pub mod rig;
 pub mod scene;
 pub mod surface;
+pub mod traits;
 pub mod wardrobe;

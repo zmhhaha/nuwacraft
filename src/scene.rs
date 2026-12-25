@@ -269,7 +269,9 @@ impl Scene {
             .positions
             .iter()
             .any(|p| p[0].abs() > 1.2 || p[1] < -0.18 || p[1] > 2.22);
-        json!({"version":env!("CARGO_PKG_VERSION"),"mirror":look.pose_mirror,"headYaw":look.head_yaw,"headPitch":look.head_pitch,"handLeft":look.hand_left,"handRight":look.hand_right,"pose":look.pose,"amount":look.pose_amount,"outfit":look.outfit,"garmentPaletteSrgb":palette,
+        // Scene format shared with the offline editor and InkPose. Keep its
+        // version independent of MCP releases that leave the evaluator intact.
+        json!({"version":"1.0.0","mirror":look.pose_mirror,"headYaw":look.head_yaw,"headPitch":look.head_pitch,"handLeft":look.hand_left,"handRight":look.hand_right,"pose":look.pose,"amount":look.pose_amount,"outfit":look.outfit,"garmentPaletteSrgb":palette,
           "frame":if look.pose>0 && look.pose_amount>0. {8}else{0},
           "seconds":if look.pose>0 && look.pose_amount>0. {1.0}else{0.0},
           "hand":if [2,3,4,6,7].contains(&look.pose) && look.pose_amount>0. {"closing"}else{"open"},

@@ -1,5 +1,7 @@
 //! A session owns editable inputs only. Every output is evaluated from the pinned base.
 use crate::tools;
+#[path = "design.rs"]
+mod design;
 use nuwacraft::{
     geometry::{Mesh, Pack},
     glb, params, render,
@@ -193,6 +195,10 @@ fn overrides(args: &Value) -> Result<Values, Value> {
     } else {
         BTreeMap::new()
     };
+    if let Some(traits) = args.get("traits") {
+        values
+            .extend(nuwacraft::traits::resolve(traits).map_err(|e| error("invalid_argument", e))?);
+    }
     if let Some(fields) = args["values"].as_object() {
         for (key, value) in fields {
             values.insert(
@@ -411,8 +417,26 @@ impl Session {
         if a.get("pack_id").is_some_and(|v| v != PACK) {
             return Err(error("unknown_pack", "Use mh-reference"));
         }
+        if name == "search_parameters" {
+            return Ok((design::search(a), None));
+        }
         if name == "list_parameters" {
             let mut catalog = parameter_catalog(a["group"].as_str());
+            let mode = a["preset_mode"]
+                .as_str()
+                .unwrap_or(if a.get("group").is_some() {
+                    "names"
+                } else {
+                    "full"
+                });
+            if mode == "none" {
+                catalog["presets"] = json!([]);
+            }
+            if mode == "names" {
+                for p in catalog["presets"].as_array_mut().unwrap() {
+                    p.as_object_mut().unwrap().remove("values");
+                }
+            }
             catalog["pack_id"] = json!(PACK);
             catalog["digest"] = json!(self.pack.digest);
             catalog["frames"] = json!(["body", "head"]);
@@ -446,6 +470,17 @@ impl Session {
             }
             self.actors.insert(id, actor);
             return Ok((out, None));
+        }
+        if matches!(
+            name,
+            "generate_variants"
+                | "compare_characters"
+                | "blend_characters"
+                | "measure_character"
+                | "evaluate_character"
+                | "solve_pose"
+        ) {
+            return self.design(name, a);
         }
         let id = a["character_id"].as_str().unwrap_or_default();
         let actor = self.actors.get_mut(id).ok_or_else(|| {

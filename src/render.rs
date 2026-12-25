@@ -18,6 +18,14 @@ fn edge(a: [f32; 3], b: [f32; 3], x: f32, y: f32) -> f32 {
 
 /// A stable, orthographic front / three-quarter / side / back contact sheet.
 pub fn png(mesh: &Mesh, framing: &str) -> Result<Vec<u8>, String> {
+    encode(
+        &render(mesh, framing, &[0, 45, 90, 180], 2)?,
+        TILE * 2,
+        TILE * 2,
+    )
+}
+
+fn render(mesh: &Mesh, framing: &str, angles: &[i32], columns: usize) -> Result<Vec<u8>, String> {
     if framing != "body" && framing != "head" {
         return Err("framing must be body or head".into());
     }
@@ -55,17 +63,12 @@ pub fn png(mesh: &Mesh, framing: &str) -> Result<Vec<u8>, String> {
     } else {
         0.
     };
-    let mut output = vec![0u8; TILE * TILE * 4 * 3];
-    for (view, angle) in [
-        0.0_f32,
-        std::f32::consts::FRAC_PI_4,
-        std::f32::consts::FRAC_PI_2,
-        std::f32::consts::PI,
-    ]
-    .iter()
-    .enumerate()
-    {
-        let (s, c) = angle.sin_cos();
+    let rows = angles.len().div_ceil(columns);
+    let width = TILE * columns;
+    let height = TILE * rows;
+    let mut output = vec![0u8; width * height * 3];
+    for (view, angle) in angles.iter().enumerate() {
+        let (s, c) = (*angle as f32).to_radians().sin_cos();
         let scale = W as f32 / span;
         let mut depth = vec![f32::NEG_INFINITY; W * W];
         let mut shade = vec![[0.0f32; 3]; W * W];
@@ -217,7 +220,8 @@ pub fn png(mesh: &Mesh, framing: &str) -> Result<Vec<u8>, String> {
         }
         for y in 0..TILE {
             for x in 0..TILE {
-                let dest = ((y + (view / 2) * TILE) * TILE * 2 + x + (view % 2) * TILE) * 3;
+                let dest =
+                    ((y + (view / columns) * TILE) * width + x + (view % columns) * TILE) * 3;
                 for ch in 0..3 {
                     let mut sum = 0.0;
                     for sy in 0..SS {
@@ -232,25 +236,136 @@ pub fn png(mesh: &Mesh, framing: &str) -> Result<Vec<u8>, String> {
         }
     }
     // Single-pixel hairline separators, with no labels or overlays on the sculpt.
-    for p in 0..TILE * 2 {
-        for q in [TILE - 1, TILE] {
-            for ch in 0..3 {
-                output[(p * TILE * 2 + q) * 3 + ch] = [221, 217, 206][ch];
-                output[(q * TILE * 2 + p) * 3 + ch] = [221, 217, 206][ch];
+    if columns == 2 && rows == 2 {
+        for p in 0..TILE * 2 {
+            for q in [TILE - 1, TILE] {
+                for ch in 0..3 {
+                    output[(p * TILE * 2 + q) * 3 + ch] = [221, 217, 206][ch];
+                    output[(q * TILE * 2 + p) * 3 + ch] = [221, 217, 206][ch];
+                }
             }
         }
     }
+    Ok(output)
+}
+
+/// Compare up to nine characters with identical orthographic scale and studio lighting.
+/// Cells are rendered sequentially, keeping supersampling memory independent of count.
+pub fn grid(meshes: &[Mesh], framing: &str, angle: i32) -> Result<Vec<u8>, String> {
+    if !(1..=9).contains(&meshes.len()) {
+        return Err("grid requires 1..9 meshes".into());
+    }
+    if framing != "body" && framing != "head" {
+        return Err("framing must be body or head".into());
+    }
+    if ![0, 45, 90, 180].contains(&angle) {
+        return Err("angle must be 0, 45, 90 or 180".into());
+    }
+    let columns = match meshes.len() {
+        1 => 1,
+        2 | 4 => 2,
+        _ => 3,
+    };
+    let rows = meshes.len().div_ceil(columns);
+    const GAP: usize = 20;
+    const FOOTER: usize = 40;
+    let cell_height = TILE + FOOTER;
+    let width = columns * TILE + (columns + 1) * GAP;
+    let height = rows * cell_height + (rows + 1) * GAP;
+    let mut output = vec![0u8; width * height * 3];
+    for pixel in output.chunks_exact_mut(3) {
+        pixel.copy_from_slice(&[228, 224, 216]);
+    }
+    // Small, crisp numerals sit in a dedicated caption strip, outside the render.
+    const DIGITS: [[u8; 7]; 9] = [
+        [4, 12, 4, 4, 4, 4, 14],
+        [14, 17, 1, 2, 4, 8, 31],
+        [30, 1, 1, 14, 1, 1, 30],
+        [2, 6, 10, 18, 31, 2, 2],
+        [31, 16, 16, 30, 1, 1, 30],
+        [14, 16, 16, 30, 17, 17, 14],
+        [31, 1, 2, 4, 8, 8, 8],
+        [14, 17, 17, 14, 17, 17, 14],
+        [14, 17, 17, 15, 1, 1, 14],
+    ];
+    for (index, mesh) in meshes.iter().enumerate() {
+        let tile = render(mesh, framing, &[angle], 1)?;
+        let left = GAP + (index % columns) * (TILE + GAP);
+        let top = GAP + (index / columns) * (cell_height + GAP);
+        for y in 0..cell_height {
+            let dest = ((top + y) * width + left) * 3;
+            if y < TILE {
+                output[dest..dest + TILE * 3]
+                    .copy_from_slice(&tile[y * TILE * 3..(y + 1) * TILE * 3]);
+            } else {
+                for pixel in output[dest..dest + TILE * 3].chunks_exact_mut(3) {
+                    pixel.copy_from_slice(&[246, 243, 237]);
+                }
+            }
+        }
+        for (y, bits) in DIGITS[index].iter().enumerate() {
+            for x in 0..5 {
+                if bits & (1 << (4 - x)) != 0 {
+                    for dy in 0..3 {
+                        for dx in 0..3 {
+                            let px = left + (TILE - 15) / 2 + x * 3 + dx;
+                            let py = top + TILE + 9 + y * 3 + dy;
+                            let dest = (py * width + px) * 3;
+                            output[dest..dest + 3].copy_from_slice(&[73, 68, 60]);
+                        }
+                    }
+                }
+            }
+        }
+    }
+    encode(&output, width, height)
+}
+
+fn encode(output: &[u8], width: usize, height: usize) -> Result<Vec<u8>, String> {
     let mut bytes = Vec::new();
     {
-        let mut encoder = ::png::Encoder::new(&mut bytes, (TILE * 2) as u32, (TILE * 2) as u32);
+        let mut encoder = ::png::Encoder::new(&mut bytes, width as u32, height as u32);
         encoder.set_color(::png::ColorType::Rgb);
         encoder.set_depth(::png::BitDepth::Eight);
         encoder.set_compression(::png::Compression::Fast);
         encoder.set_filter(::png::FilterType::Sub);
-        let mut writer = encoder.write_header().map_err(|e| e.to_string())?;
-        writer
-            .write_image_data(&output)
+        encoder
+            .write_header()
+            .map_err(|e| e.to_string())?
+            .write_image_data(output)
             .map_err(|e| e.to_string())?;
     }
     Ok(bytes)
+}
+
+#[cfg(test)]
+mod grid_tests {
+    use super::*;
+
+    #[test]
+    fn grid_bounds_and_dimensions() {
+        assert!(grid(&[], "body", 0).is_err());
+        let mesh = crate::geometry::Pack::load()
+            .unwrap()
+            .evaluate(0., 0.)
+            .unwrap();
+        assert!(grid(std::slice::from_ref(&mesh), "body", 12).is_err());
+        assert!(grid(std::slice::from_ref(&mesh), "invalid", 0).is_err());
+        assert!(grid(&vec![mesh.clone(); 10], "body", 0).is_err());
+        for count in [1, 9] {
+            let meshes = vec![mesh.clone(); count];
+            let bytes = grid(&meshes, "body", 0).unwrap();
+            let decoder = ::png::Decoder::new(std::io::Cursor::new(&bytes));
+            let reader = decoder.read_info().unwrap();
+            assert_eq!(reader.info().width, if count == 1 { 552 } else { 1616 });
+            assert_eq!(reader.info().height, if count == 1 { 592 } else { 1736 });
+        }
+        for (count, framing, angle) in [(2, "head", 45), (3, "body", 90), (4, "body", 180)] {
+            let bytes = grid(&vec![mesh.clone(); count], framing, angle).unwrap();
+            let decoder = ::png::Decoder::new(std::io::Cursor::new(&bytes));
+            let reader = decoder.read_info().unwrap();
+            assert_eq!(reader.info().width, if count == 3 { 1616 } else { 1084 });
+            assert_eq!(reader.info().height, if count == 4 { 1164 } else { 592 });
+        }
+    }
 }

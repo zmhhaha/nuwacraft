@@ -34,19 +34,86 @@ fn output(parameters: bool) -> Value {
     json!({"type":"object","anyOf":[success,{"type":"object","properties":{"code":{"type":"string"},"message":{"type":"string"}},"required":["code","message"],"additionalProperties":true}]})
 }
 
+// Axis names are validated from the same catalogue used by the editor. Group
+// identical ranges in the wire schema to avoid repeating 84 full definitions.
+fn wire_values() -> Value {
+    let mut groups = std::collections::BTreeMap::<String, Vec<&str>>::new();
+    let schema = values();
+    for key in params::KEYS {
+        let mut field = schema["properties"][key].clone();
+        field.as_object_mut().unwrap().remove("description");
+        groups.entry(field.to_string()).or_default().push(key);
+    }
+    let mut patterns = json!({});
+    for (definition, keys) in groups {
+        patterns[format!("^({})$", keys.join("|"))] = serde_json::from_str(&definition).unwrap();
+    }
+    json!({"type":"object","patternProperties":patterns,"additionalProperties":false,
+        "description":"Absolute slider overrides. See search_parameters for names and ranges."})
+}
+fn actor(extra: Value, required: &[&str]) -> Value {
+    let mut properties = json!({"character_id":identifier(),"revision":revision()});
+    properties
+        .as_object_mut()
+        .unwrap()
+        .extend(extra.as_object().unwrap().clone());
+    let mut keys = vec!["character_id", "revision"];
+    keys.extend_from_slice(required);
+    object(properties, &keys)
+}
+fn group() -> Value {
+    json!({"type":"string","enum":["face","eyes","brow","nose","mouth","body","look","skin","hair","expression","pose","wardrobe"]})
+}
+fn view() -> Value {
+    json!({"type":"string","enum":["body","head"]})
+}
+fn angle() -> Value {
+    json!({"type":"integer","enum":[0,45,90,180]})
+}
+fn scope() -> Value {
+    json!({"type":"string","enum":["face","body","both"]})
+}
+fn unit() -> Value {
+    json!({"type":"number","minimum":0,"maximum":1})
+}
+fn target() -> Value {
+    let m = json!({"type":"number","minimum":-5,"maximum":5});
+    object(
+        json!({"joint":{"type":"string","enum":["wrist.L","wrist.R","foot.L","foot.R"]},"x":m,"y":m,"z":m}),
+        &["joint", "x", "y", "z"],
+    )
+}
+fn sizes() -> Value {
+    let cm = json!({"type":"number","minimum":1,"maximum":300});
+    object(
+        json!({"shoulder_cm":cm,"chest_cm":cm,"waist_cm":cm,"hip_cm":cm}),
+        &[],
+    )
+}
+
 /// An unwrapped tools array suitable for the `tools/list` response.
-pub fn list() -> Value {
+pub fn list() -> &'static Value {
+    static LIST: std::sync::OnceLock<Value> = std::sync::OnceLock::new();
+    LIST.get_or_init(||{
     let specs=[
-        ("list_parameters","List the installed asset pack, parameter ranges, units, presets and supported views. Optionally filter parameters by group.",object(json!({"pack_id":identifier(),"group":{"type":"string","enum":["face","eyes","brow","nose","mouth","body","look","skin","hair","expression","pose","wardrobe"]}}),&[])),
-        ("create_character","Create an independent character from defaults or an optional preset, with partial absolute values overriding that preset.",object(json!({"pack_id":identifier(),"name":{"type":"string","minLength":1,"maxLength":80},"preset":preset(),"values":values()}),&["pack_id","name"])),
+        ("list_parameters","Full catalogue. Filter by group for preset summaries, or use search_parameters for short results.",object(json!({"pack_id":identifier(),"group":group(),"preset_mode":{"type":"string","enum":["full","names","none"]}}),&[])),
+        ("search_parameters","Compact slider lookup by Chinese label, English key or group. Returns up to 12 by default.",object(json!({"query":{"type":"string","minLength":1,"maxLength":80},"group":group(),"limit":{"type":"integer","minimum":1,"maximum":84}}),&[])),
+        ("create_character","Create from defaults, optional preset, semantic traits, then absolute values in that priority order.",object(json!({"pack_id":identifier(),"name":{"type":"string","minLength":1,"maxLength":80},"preset":preset(),"traits":nuwacraft::traits::schema(),"values":wire_values()}),&["pack_id","name"])),
         ("get_character","Read the current character revision, parameters, locks and measurements.",object(json!({"character_id":identifier()}),&["character_id"])),
-        ("edit_character","Atomically apply an optional preset, override it with partial absolute values, and optionally replace locks at an expected revision. Unlock parameters in a separate edit before changing them.",object(json!({"character_id":identifier(),"if_revision":revision(),"preset":preset(),"values":values(),"locked":{"type":"array","items":{"type":"string","enum":params::KEYS.as_slice()},"uniqueItems":true,"maxItems":params::KEYS.len()}}),&["character_id","if_revision","values"])),
+        ("edit_character","Atomic preset, traits, then values. Unlock parameters in a separate edit before changing them.",object(json!({"character_id":identifier(),"if_revision":revision(),"preset":preset(),"values":wire_values(),"traits":nuwacraft::traits::schema(),"locked":{"type":"array","items":{"type":"string","enum":params::KEYS.as_slice()},"uniqueItems":true,"maxItems":params::KEYS.len()}}),&["character_id","if_revision"])),
+        ("generate_variants","Create 2-9 independent editable candidates with a numbered PNG. First is an unchanged copy. Keeps locks, styling, expression, height and pose. Defaults: face, 9, seed 0, strength 0.8.",actor(json!({"scope":scope(),"count":{"type":"integer","minimum":2,"maximum":9},"seed":{"type":"integer","minimum":0,"maximum":4294967295u64},"strength":unit(),"framing":view(),"angle":angle()}),&[])),
+        ("compare_characters","Numbered PNG in request order, starting with this character. Same camera, lighting and scale.",actor(json!({"others":{"type":"array","minItems":1,"maxItems":8,"items":actor(json!({}),&[])},"framing":view(),"angle":angle()}),&["others"])),
+        ("blend_characters","New editable character. Blend only face/body shape toward other. Keep first character's locks, styling, height, expression and pose. Defaults: face, amount 0.5.",actor(json!({"other":actor(json!({}),&[]),"scope":scope(),"amount":unit()}),&["other"])),
+        ("measure_character","Neutral mesh measurements in cm. Optional targets_cm returns proposed values and remaining errors without editing.",actor(json!({"targets_cm":sizes()}),&[])),
+        ("evaluate_character","Read geometry warnings, foot contacts, framing, stability and clothing proxies for the current pose.",actor(json!({}),&[])),
+        ("solve_pose","Find closest preset, mirror and progress for wrists/ankles in world metres (+Y up, +Z front, character sides). Returns a proposed patch, residual and image without editing.",actor(json!({"targets":{"type":"array","minItems":1,"maxItems":4,"items":target()}}),&["targets"])),
         ("preview_character","Render fixed body or head four-view PNG images of the requested current revision.",object(json!({"character_id":identifier(),"revision":revision(),"framing":{"type":"string","enum":["body","head"]}}),&["character_id","revision","framing"])),
         ("save_character","Save the requested current revision as a new persistent local character card.",object(json!({"character_id":identifier(),"revision":revision()}),&["character_id","revision"])),
         ("load_character","Create a new character instance from a persistent local card, starting at revision one.",object(json!({"card_id":identifier()}),&["card_id"])),
         ("export_character","Export the requested current revision as a self-contained GLB with skeleton, pose and camera metadata. Optional sequence plays 1 to 8 full poses in order, returning to rest between them.",object(json!({"character_id":identifier(),"revision":revision(),"format":{"type":"string","enum":["glb"]},"sequence":{"type":"array","minItems":1,"maxItems":8,"items":{"type":"integer","minimum":1,"maximum":8}}}),&["character_id","revision","format"])),
     ];
-    Value::Array(specs.into_iter().map(|(name,description,input)|json!({"name":name,"description":description,"inputSchema":input,"outputSchema":output(name=="list_parameters")})).collect())
+    Value::Array(specs.into_iter().map(|(name,description,input)|json!({"name":name,"description":description,"inputSchema":input,"outputSchema":output(matches!(name,"list_parameters"|"search_parameters"))} )).collect())
+    })
 }
 
 pub fn known(name: &str) -> bool {
@@ -65,7 +132,20 @@ pub fn validate(name: &str, args: &Value) -> Result<(), String> {
         .iter()
         .find(|tool| tool["name"] == name)
         .ok_or_else(|| format!("unknown tool: {name}"))?;
-    check(&tool["inputSchema"], args, "arguments")
+    check(&tool["inputSchema"], args, "arguments")?;
+    if name == "edit_character"
+        && !["values", "traits", "locked", "preset"]
+            .iter()
+            .any(|k| args.get(*k).is_some())
+    {
+        return Err("Provide values, traits, locked or preset".into());
+    }
+    for field in ["traits", "targets_cm"] {
+        if args[field].as_object().is_some_and(|obj| obj.is_empty()) {
+            return Err(format!("arguments.{field}: provide at least one field"));
+        }
+    }
+    Ok(())
 }
 
 fn check(schema: &Value, value: &Value, path: &str) -> Result<(), String> {
@@ -80,6 +160,11 @@ fn check(schema: &Value, value: &Value, path: &str) -> Result<(), String> {
             let Some(fields) = value.as_object() else {
                 return fail("expected object");
             };
+            // Only raw slider maps use patternProperties. Validate using exact
+            // lookup instead of accepting a user-supplied regular expression.
+            if schema.get("patternProperties").is_some() {
+                return check(&values(), value, path);
+            }
             let properties = schema["properties"]
                 .as_object()
                 .ok_or_else(|| "invalid internal object schema".to_string())?;
@@ -161,6 +246,31 @@ mod tests {
     fn declarations_and_valid_calls() {
         let calls = [
             ("list_parameters", json!({})),
+            ("search_parameters", json!({"query":"腰围"})),
+            (
+                "generate_variants",
+                json!({"character_id":"c1","revision":1,"angle":45}),
+            ),
+            (
+                "compare_characters",
+                json!({"character_id":"c1","revision":1,"others":[{"character_id":"c2","revision":2}]}),
+            ),
+            (
+                "blend_characters",
+                json!({"character_id":"c1","revision":1,"other":{"character_id":"c2","revision":2}}),
+            ),
+            (
+                "measure_character",
+                json!({"character_id":"c1","revision":1,"targets_cm":{"waist_cm":70}}),
+            ),
+            (
+                "evaluate_character",
+                json!({"character_id":"c1","revision":1}),
+            ),
+            (
+                "solve_pose",
+                json!({"character_id":"c1","revision":1,"targets":[{"joint":"foot.L","x":0.2,"y":0.0,"z":0.1}]}),
+            ),
             (
                 "create_character",
                 json!({"pack_id":"mh-reference","name":"习武者","values":{"shoulder_width":0.5}}),
@@ -181,7 +291,7 @@ mod tests {
                 json!({"character_id":"c1","revision":1,"format":"glb"}),
             ),
         ];
-        assert_eq!(list().as_array().unwrap().len(), 8);
+        assert_eq!(list().as_array().unwrap().len(), calls.len());
         for (name, args) in calls {
             assert!(known(name));
             validate(name, &args).unwrap();
@@ -269,13 +379,13 @@ mod tests {
             .unwrap();
             validate(
                 "edit_character",
-                &json!({"character_id":"c1","if_revision":1,"values":{},"preset":id}),
+                &json!({"character_id":"c1","if_revision":1,"preset":id}),
             )
             .unwrap();
         }
         for args in [
             json!({"character_id":"c1","if_revision":1,"values":{},"preset":"missing"}),
-            json!({"character_id":"c1","if_revision":1,"preset":"willow"}),
+            json!({"character_id":"c1","if_revision":1}),
             json!({"character_id":"c1","if_revision":1,"values":{},"locked":["height_cm","height_cm"]}),
         ] {
             assert!(validate("edit_character", &args).is_err());
@@ -283,7 +393,7 @@ mod tests {
     }
 
     #[test]
-    fn group_filter_is_optional_and_only_on_list_parameters() {
+    fn group_filter_and_compact_values_contract() {
         validate("list_parameters", &json!({})).unwrap();
         for group in [
             "face",
@@ -327,12 +437,23 @@ mod tests {
             .iter()
             .find(|tool| tool["name"] == "create_character")
             .unwrap()["inputSchema"];
-        assert_eq!(
-            create["properties"]["values"]["properties"]
-                .as_object()
-                .unwrap()
-                .len(),
-            84
-        );
+        let wire = create["properties"]["values"]["patternProperties"]
+            .as_object()
+            .unwrap();
+        let fields = values();
+        let mut keys = std::collections::BTreeSet::new();
+        for (pattern, rule) in wire {
+            for key in pattern
+                .trim_start_matches("^(")
+                .trim_end_matches(")$")
+                .split('|')
+            {
+                assert!(keys.insert(key));
+                for field in ["type", "minimum", "maximum"] {
+                    assert_eq!(rule[field], fields["properties"][key][field]);
+                }
+            }
+        }
+        assert_eq!(keys.len(), 84);
     }
 }

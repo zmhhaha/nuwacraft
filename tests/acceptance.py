@@ -82,6 +82,7 @@ class Client:
         init = self.request("initialize", {"protocolVersion": "2025-11-25", "capabilities": {},
                                            "clientInfo": {"name": "acceptance", "version": "1"}})
         assert init["protocolVersion"] == "2025-11-25", init
+        self.server_info = init["serverInfo"]
         self.notify("notifications/initialized")
 
     def _read(self):
@@ -633,6 +634,163 @@ class Acceptance(unittest.TestCase):
             finally:
                 client.close()
 
+    def test_v11_tools_and_traits(self):
+        with tempfile.TemporaryDirectory(prefix="nuwacraft-v11-") as tmp:
+            client = Client(BINARY, pathlib.Path(tmp).resolve())
+            try:
+                self.assertEqual(client.server_info["version"], "1.1.0")
+                catalog = client.ok("list_parameters", pack_id="mh-reference")
+                names = {p["name"] for p in catalog["parameters"]}
+                search = client.ok("search_parameters", query="nose", limit=3)
+                self.assertEqual(search["pack_id"], "mh-reference")
+                self.assertGreaterEqual(search["total"], len(search["parameters"]))
+                self.assertGreater(len(search["parameters"]), 0)
+                self.assertLessEqual(len(search["parameters"]), 3)
+                self.assertTrue({p["name"] for p in search["parameters"]} <= names)
+                grouped = client.ok("search_parameters", group="nose")
+                self.assertTrue(grouped["parameters"])
+                self.assertTrue(all(p["group"] == "nose" for p in grouped["parameters"]))
+                filtered = client.ok("list_parameters", pack_id="mh-reference", group="nose")
+                self.assertEqual({p["name"] for p in filtered["parameters"]},
+                                 {p["name"] for p in catalog["parameters"] if p["group"] == "nose"})
+                self.assertTrue(all("values" not in p for p in filtered["presets"]))
+                full = client.ok("list_parameters", group="nose", preset_mode="full")
+                self.assertEqual(full["presets"], catalog["presets"])
+                self.assertEqual(client.ok("list_parameters", preset_mode="none")["presets"], [])
+                waist = client.ok("search_parameters", query="腰围")
+                self.assertEqual(waist["parameters"][0]["name"], "waist_width")
+
+                state = client.ok("create_character", pack_id="mh-reference", name="traits",
+                                  preset="stone", traits={"shoulder": "broad", "nose": "delicate"},
+                                  values={"nose_width": 0.25})
+                self.assertAlmostEqual(state["values"]["shoulder_width"], 0.72)
+                self.assertAlmostEqual(state["values"]["nose_width"], 0.25)
+                cid, rev = state["character_id"], state["revision"]
+                locked = client.ok("edit_character", character_id=cid, if_revision=rev,
+                                   values={}, locked=["nose_width"])
+                rev = locked["revision"]
+                locked = client.ok("get_character", character_id=cid)
+                client.error("edit_character", character_id=cid, if_revision=rev,
+                             traits={"nose": "broad"}, values={})
+                self.assertEqual(client.ok("get_character", character_id=cid), locked)
+                client.error("create_character", pack_id="mh-reference", name="invalid trait",
+                             traits={"nose": "unknown"})
+
+                def image(result):
+                    self.assertFalse(result.get("isError", False), result)
+                    pictures = [c for c in result["content"] if c.get("type") == "image"]
+                    self.assertTrue(pictures, result)
+                    for picture in pictures:
+                        self.assertEqual(picture["mimeType"], "image/png")
+                        self.assertEqual(base64.b64decode(picture["data"], validate=True)[:8],
+                                         b"\x89PNG\r\n\x1a\n")
+                    return result["structuredContent"]
+
+                args = dict(character_id=cid, revision=rev, scope="both", count=3,
+                            seed=42, strength=0.8, framing="head", angle=45)
+                first = image(client.call("generate_variants", **args))["candidates"]
+                second = image(client.call("generate_variants", **args))["candidates"]
+                self.assertEqual([c["index"] for c in first], [1, 2, 3])
+                self.assertEqual(len({c["character_id"] for c in first}), 3)
+                def get(candidate):
+                    return client.ok("get_character", character_id=candidate["character_id"])
+                first_states = [get(c) for c in first]
+                second_states = [get(c) for c in second]
+                self.assertEqual(first_states[0]["values"], locked["values"])
+                for a, b in zip(first_states, second_states):
+                    self.assertEqual(a["values"], b["values"])
+                    self.assertEqual(a["locked"], locked["locked"])
+                    self.assertEqual(a["values"]["nose_width"], locked["values"]["nose_width"])
+                other_before = get(first[1])
+                client.ok("edit_character", character_id=first[0]["character_id"],
+                          if_revision=first[0]["revision"], values={"shoulder_width": -0.2})
+                self.assertEqual(get(first[1]), other_before)
+                self.assertEqual(client.ok("get_character", character_id=cid), locked)
+                for invalid in ({"count": 1}, {"count": 10}, {"scope": "bad"},
+                                {"seed": -1}, {"seed": 4294967296},
+                                {"strength": -0.01}, {"strength": 1.01},
+                                {"framing": "bad"}, {"angle": 30}):
+                    client.error("generate_variants", character_id=cid, revision=rev, **invalid)
+                image(client.call("compare_characters", character_id=cid, revision=rev,
+                                  others=[{"character_id": first[1]["character_id"],
+                                           "revision": first[1]["revision"]}],
+                                  framing="body", angle=90))
+                blended = client.ok("blend_characters", character_id=cid, revision=rev,
+                                    other={"character_id": first[1]["character_id"],
+                                           "revision": first[1]["revision"]},
+                                    scope="both", amount=0.5)
+                self.assertNotIn(blended["character_id"], {cid, first[1]["character_id"]})
+                blend_state = client.ok("get_character", character_id=blended["character_id"])
+                self.assertEqual(blend_state["locked"], locked["locked"])
+                self.assertEqual(blend_state["values"]["nose_width"], locked["values"]["nose_width"])
+                client.ok("edit_character", character_id=blended["character_id"],
+                          if_revision=blend_state["revision"], values={"shoulder_width": -0.3})
+                self.assertEqual(client.ok("get_character", character_id=cid), locked)
+                saved = client.ok("save_character", character_id=blended["character_id"],
+                                  revision=blend_state["revision"] + 1)
+                loaded = client.ok("load_character", card_id=saved["card_id"])
+                edited_blend = client.ok("get_character", character_id=blended["character_id"])
+                self.assertEqual(loaded["values"], edited_blend["values"])
+                self.assertEqual(loaded["locked"], locked["locked"])
+                for amount in (-0.01, 1.01):
+                    client.error("blend_characters", character_id=cid, revision=rev,
+                                 other={"character_id": first[1]["character_id"],
+                                        "revision": first[1]["revision"]}, amount=amount)
+                measured = client.ok("measure_character", character_id=cid, revision=rev)
+                self.assertIsInstance(measured["measurements"], dict)
+                suggested = client.ok("measure_character", character_id=cid, revision=rev,
+                                      targets_cm={"waist_cm": 75})
+                self.assertEqual(suggested["measurements"], measured["measurements"])
+                self.assertIn("waist_width", suggested["values"])
+                self.assertAlmostEqual(suggested["residual_cm"]["waist_cm"],
+                                       suggested["fitted"]["waist_cm"] - 75, places=6)
+                self.assertTrue(suggested["within_half_cm"])
+                self.assertLess(abs(suggested["residual_cm"]["waist_cm"]), 0.5)
+                too_large = client.ok("measure_character", character_id=cid, revision=rev,
+                                      targets_cm={"waist_cm": 255})
+                self.assertFalse(too_large["within_half_cm"])
+                self.assertLess(too_large["residual_cm"]["waist_cm"], -100)
+                probe = client.ok("create_character", name="sizes", pack_id="mh-reference",
+                                  preset="stone", values={"shoulder_width": 0.72,
+                                                          "nose_width": 0.25})
+                applied = client.ok("edit_character", character_id=probe["character_id"],
+                                    if_revision=1, values=suggested["values"])
+                frozen = client.ok("edit_character", character_id=applied["character_id"],
+                                   if_revision=applied["revision"], locked=["waist_width"])
+                fixed = client.ok("measure_character", character_id=frozen["character_id"],
+                                  revision=frozen["revision"], targets_cm={"waist_cm": 80})
+                self.assertEqual(fixed["locked_fields"], ["waist_width"])
+                self.assertFalse(fixed["values"])
+                self.assertEqual(fixed["measurements"], suggested["fitted"])
+                evaluated = client.ok("evaluate_character", character_id=cid, revision=rev)
+                self.assertIsInstance(evaluated["warnings"], list)
+                solved = client.ok("solve_pose", character_id=cid, revision=rev,
+                                   targets=[{"joint": "wrist.L", "x": 0.3, "y": 1.2, "z": 0.1}])
+                self.assertIsInstance(solved["values"], dict)
+                self.assertIsInstance(solved["residual_cm"], (int, float))
+                actual = solved["joints"]["wrist.L"]["actual_m"]
+                reachable = client.ok("solve_pose", character_id=cid, revision=rev,
+                                      targets=[dict(joint="wrist.L", x=actual[0], y=actual[1], z=actual[2])])
+                self.assertLess(reachable["residual_cm"], 0.5)
+                unreachable = client.ok("solve_pose", character_id=cid, revision=rev,
+                                        targets=[dict(joint="wrist.L", x=5, y=5, z=5)])
+                self.assertGreater(unreachable["residual_cm"], 100)
+                self.assertEqual(client.ok("get_character", character_id=cid), locked)
+                operations = {
+                    "generate_variants": {},
+                    "compare_characters": {"others": [{"character_id": first[1]["character_id"], "revision": first[1]["revision"]}]},
+                    "blend_characters": {"other": {"character_id": first[1]["character_id"], "revision": first[1]["revision"]}},
+                    "measure_character": {}, "evaluate_character": {},
+                    "solve_pose": {"targets": [{"joint": "wrist.L", "x": 0.3, "y": 1.2, "z": 0.1}]},
+                }
+                for operation, extra in operations.items():
+                    client.error(operation, character_id=cid, revision=rev + 100, **extra)
+                    client.error(operation, revision=rev, **extra)
+                    client.error(operation, character_id=cid, **extra)
+                self.assertEqual(client.ok("get_character", character_id=cid), locked)
+            finally:
+                client.close()
+
     def test_protocol_errors(self):
         with tempfile.TemporaryDirectory() as tmp:
             client = Client(BINARY, tmp)
@@ -662,7 +820,9 @@ class Acceptance(unittest.TestCase):
             try:
                 tools = client.request("tools/list", {})["tools"]
                 expected = {"list_parameters", "create_character", "get_character", "edit_character",
-                            "preview_character", "save_character", "load_character", "export_character"}
+                            "preview_character", "save_character", "load_character", "export_character",
+                            "search_parameters", "generate_variants", "compare_characters",
+                            "blend_characters", "measure_character", "evaluate_character", "solve_pose"}
                 self.assertEqual(expected, {t["name"] for t in tools})
                 for tool in tools:
                     self.assertIn("inputSchema", tool)

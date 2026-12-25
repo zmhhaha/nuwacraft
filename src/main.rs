@@ -11,7 +11,7 @@ use std::{
     path::{Path, PathBuf},
 };
 
-const USAGE: &str = "NuwaCraft 1.0.0
+const USAGE: &str = "NuwaCraft 1.1.0
   nuwacraft mcp [--data-dir DIR]                    Start the offline MCP server (default)
   nuwacraft render DIR [SHOULDER NOSE]              Write body.png, head.png, model.glb
   nuwacraft demo FILE.html                          Build the offline character studio
