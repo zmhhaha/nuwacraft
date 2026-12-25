@@ -97,6 +97,39 @@ pub fn resolve(traits: &Value) -> Result<Values, String> {
             patch.insert(key.into(), f64::from(value) / 100.);
         }
     }
+    if let Some(shape) = traits["face_shape"].as_str() {
+        let row = face_relief(shape);
+        for (k, x) in crate::morphs::FACE.into_iter().zip(row) {
+            patch.insert(k.into(), f64::from(x) / 100.);
+        }
+    }
+    let build = traits["build"].as_str();
+    let mass = match build {
+        Some("slender") => -0.25,
+        Some("lean_athletic") => 0.52,
+        Some("powerful") => 0.82,
+        Some("full") => -0.10,
+        _ => 0.,
+    };
+    if build.is_some() || traits.get("muscularity").is_some() {
+        let strength = traits["muscularity"]
+            .as_f64()
+            .map_or(mass, |m| m * 1.22 - 0.25);
+        for (k, v) in crate::morphs::BODY.into_iter().zip([
+            mass * 0.42,
+            strength,
+            strength * 0.88,
+            strength * 0.83,
+            strength * 0.85,
+            strength * 0.91,
+            strength * 0.9,
+            strength * 0.81,
+        ]) {
+            if k != "shoulder_slope" || build.is_some() {
+                patch.insert(k.into(), v);
+            }
+        }
+    }
     // A silhouette cue, independent of height and waist. Absolute anchors
     // keep repeated requests idempotent even without the original build.
     if let Some(m) = traits["muscularity"].as_f64() {
@@ -133,6 +166,17 @@ const STUDIES: [([&str;4], [i8;11]);8] = [
     (["heart","upturned","broad","full"],     [-29,-24,-26,  7,-27,-41,-34,-21,-12,-37,-28]),
 ];
 
+fn face_relief(shape: &str) -> [i8; 6] {
+    match shape {
+        "oval" => [12, 4, 8, 16, 7, -6],
+        "round" => [-34, -19, 23, -11, 16, -31],
+        "square" => [9, 28, 10, 11, -8, 16],
+        "heart" => [-14, 6, 32, 5, 21, -19],
+        "diamond" => [6, 22, 33, 18, 8, 14],
+        _ => [0; 6],
+    }
+}
+
 pub fn variant(base: &Values, scope: &str, index: usize, seed: u32, strength: f64) -> Values {
     let mut patch = Values::new();
     if !(1..=8).contains(&index) || strength <= 0. {
@@ -158,6 +202,7 @@ pub fn variant(base: &Values, scope: &str, index: usize, seed: u32, strength: f6
             let row = rows.iter().find(|r| r.0 == style).unwrap().1;
             blend(keys, row, i as u32);
         }
+        blend(&crate::morphs::FACE, &face_relief(face[0]), 3);
         blend(
             &["eye_spacing"],
             &[[-16, -24, 34, 11, 26, -32, 13, 37][slot]],
@@ -167,6 +212,21 @@ pub fn variant(base: &Values, scope: &str, index: usize, seed: u32, strength: f6
     if matches!(scope, "body" | "both") {
         blend(GROUPS[0].1, &body[..9], 5);
         blend(GROUPS[3].1, &body[9..], 4);
+        let mass = [-12, 78, -9, 56, 6, 28, 42, -15][slot];
+        blend(
+            &crate::morphs::BODY,
+            &[
+                mass / 2,
+                mass,
+                mass,
+                mass / 3 * 2,
+                mass,
+                mass,
+                mass,
+                mass / 3 * 2,
+            ],
+            5,
+        );
     }
     patch
 }
@@ -181,7 +241,15 @@ mod tests {
             for &(choice, row) in rows {
                 assert_eq!(keys.len(), row.len());
                 let patch = resolve(&json!({(name):choice})).unwrap();
-                assert_eq!(patch.len(), keys.len());
+                assert_eq!(
+                    patch.len(),
+                    keys.len()
+                        + match name {
+                            "build" => 8,
+                            "face_shape" => 6,
+                            _ => 0,
+                        }
+                );
                 assert!(patch
                     .iter()
                     .all(|(k, v)| base.contains_key(k) && v.abs() <= 1.));
@@ -206,7 +274,7 @@ mod tests {
         assert_eq!(patch["shoulder_width"], 0.72);
         assert_eq!(patch["waist_width"], -0.4);
         assert!(patch["leg_length"] > patch["arm_length"]);
-        assert_eq!(patch.len(), 12);
+        assert_eq!(patch.len(), 20);
         request["muscularity"] = json!(0.1);
         let lean = resolve(&request).unwrap();
         for k in ["arm_girth", "thigh_girth", "calf_girth", "chest_width"] {
@@ -226,9 +294,11 @@ mod tests {
                 assert!(body
                     .keys()
                     .all(|k| params::PROPORTION_KEYS.contains(&k.as_str())
+                        || crate::morphs::BODY.contains(&k.as_str())
                         || params::KEYS[10..13].contains(&k.as_str())));
                 assert!(face.keys().all(|k| params::KEYS[..9].contains(&k.as_str())
                     || params::KEYS[13..50].contains(&k.as_str())
+                    || crate::morphs::FACE.contains(&k.as_str())
                     || params::SCULPT_KEYS.contains(&k.as_str())));
                 let both = variant(&base, "both", i, seed, 1.);
                 assert_eq!(both, face.into_iter().chain(body).collect());

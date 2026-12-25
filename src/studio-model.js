@@ -159,14 +159,31 @@ function makeStudio(data) {
     const header=new Uint32Array([0x46546c67,2,28+padded.length+size,padded.length,0x4e4f534a]);
     return new Blob([header,padded,new Uint32Array([size,0x004e4942]),...chunks],{type:'model/gltf-binary'});
   }
+  function makeCard(name,weights,locked) {
+    const values={...weights},morphs={};
+    for(const p of data.catalog.parameters){
+      if(!p.morph?.external) continue;
+      if(values[p.name]!==0 || locked.includes(p.name)) morphs[p.name]=p.morph.sha256;
+      else delete values[p.name];
+    }
+    const asset_pack={id:'mh-reference',digest:data.pack};
+    if(Object.keys(morphs).length)asset_pack.morphs=morphs;
+    return {schema_version:9,evaluator_version:'2.0.0',name,values,locked,asset_pack};
+  }
   function readCard(text){
     const card=JSON.parse(text);
     const matches=(obj,keys)=>obj && typeof obj==='object' && !Array.isArray(obj) &&
       Object.keys(obj).length===keys.length && keys.every(k=>Object.hasOwn(obj,k));
     if(!matches(card,['asset_pack','evaluator_version','locked','name','schema_version','values']) ||
-        !matches(card.asset_pack,['id','digest']) || card.asset_pack.id!=='mh-reference' ||
+        !(matches(card.asset_pack,['id','digest']) || (card.schema_version===9 && matches(card.asset_pack,['id','digest','morphs']))) || card.asset_pack.id!=='mh-reference' ||
         typeof card.name!=='string' || !card.name.trim() || Array.from(card.name).length>80)throw Error('Invalid card');
     const params=data.catalog.parameters;
+    const refs=card.asset_pack.morphs??{};
+    if(typeof refs!=='object'||Array.isArray(refs)||card.asset_pack.morphs===null)throw Error('Invalid Morph metadata');
+    const required=params.filter(p=>!p.morph?.external || Object.hasOwn(refs,p.name)).map(p=>p.name);
+    for(const [id,hash] of Object.entries(refs)){
+      if(!params.some(p=>p.name===id&&p.morph?.external&&p.morph.sha256===hash))throw Error('Missing or changed Morph: '+id);
+    }
     const schemas=[
       [1,'0.1','bca0ce43e537e9dc6d50eceb8cbb16ba69fb796065293adfb99dbe8276fb46d5',['shoulder_width','nose_width']],
       [2,'0.2','5ebc57cabe3fbade4a6fdfa581b3b55dab287ce51ebe4e208a1d414f2c1fb797',data.legacyKeys],
@@ -175,7 +192,8 @@ function makeStudio(data) {
       [5,'0.2.3','cc06e51f227b2d5dd06f66806dcbf3314bfd49536348849e3c3f3b4b80124a02',data.v023Keys],
       [6,'0.5.0','cc06e51f227b2d5dd06f66806dcbf3314bfd49536348849e3c3f3b4b80124a02',data.v05Keys],
       [7,'1.0.0','cc06e51f227b2d5dd06f66806dcbf3314bfd49536348849e3c3f3b4b80124a02',data.v10Keys],
-      [8,'1.2.0',data.pack,params.map(p=>p.name)]
+      [8,'1.2.0',data.pack,data.v12Keys],
+      [9,'2.0.0',data.pack,required]
     ];
     const schema=schemas.find(([version,evaluator,digest])=>version===card.schema_version &&
       evaluator===card.evaluator_version && digest===card.asset_pack.digest);
@@ -188,7 +206,7 @@ function makeStudio(data) {
       if(card.schema_version<7 && ((p.name==='pose'&&value>6)||(p.name==='hair_style'&&value>3)))throw Error('Invalid legacy range');
       values[p.name]=value;
     }
-    return {name:card.name,values,locked:card.locked,migrated:card.schema_version!==8};
+    return {name:card.name,values,locked:card.locked,migrated:card.schema_version!==9};
   }
-  return {shape,exportGLB,readCard};
+  return {shape,exportGLB,readCard,makeCard};
 }

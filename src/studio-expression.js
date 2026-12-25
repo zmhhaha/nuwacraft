@@ -2,6 +2,7 @@
 function applyExpression(positions,colors,scale,values,expression){
   const {targets:expressionTargets,oral:oralInterior,top:expressionTop,bottom:expressionBottom}=expression;
   const blink=values.blink??0,jaw=values.jaw_open??0,smile=values.smile??0,mood=values.brow_mood??0;
+  for(const i of oralInterior)for(let k=0;k<3;k++)colors[i*3+k]*=.27-jaw*.19;
   if(!blink&&!jaw&&!smile&&!mood)return;
   const smooth=(a,b,x)=>{const t=Math.max(0,Math.min(1,(x-a)/(b-a)));return t*t*(3-2*t)};
   const target=(key,weight)=>{for(const [i,[x,y,z]] of expressionTargets[key]){
@@ -24,7 +25,6 @@ function applyExpression(positions,colors,scale,values,expression){
       positions[j+1]-=jaw*.012*scale*face*lower*chin;
       positions[j+2]-=jaw*.0015*scale*face*lower*chin;
     }
-    for(const i of oralInterior)for(let k=0;k<3;k++)colors[i*3+k]*=1-jaw*.92;
   }
   if(blink){
     const original=positions.slice(0,13380*3);

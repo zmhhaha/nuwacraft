@@ -77,12 +77,16 @@ fn blend(first: &Card, other: &Card, scope: &str, amount: f64) -> Values {
         .into_iter()
         .chain(params::PROPORTION_KEYS)
         .chain(params::SCULPT_KEYS)
+        .chain(nuwacraft::morphs::library().iter().map(|m| m.id.as_str()))
     {
         if key == "height_cm" || first.locked.iter().any(|k| k == key) {
             continue;
         }
         let body = matches!(key, "shoulder_width" | "arm_length" | "leg_length")
-            || params::PROPORTION_KEYS.contains(&key);
+            || params::PROPORTION_KEYS.contains(&key)
+            || nuwacraft::morphs::library()
+                .iter()
+                .any(|m| m.id == key && m.group == "body");
         if (body && scope == "face") || (!body && scope == "body") {
             continue;
         }

@@ -49,18 +49,27 @@ async function test(){
   assert.deepEqual(decode(legacy6),{name:legacy6.name,values:{...base,...legacy6.values},locked:legacy6.locked,migrated:true});
   for(const [key,value] of [['hair_style',4],['pose',7]])assert.throws(()=>decode({...legacy6,values:{...legacy6.values,[key]:value}}));
   const v12Keys=['orbital_rim','malar_arch','cheek_hollow','jaw_angle','chin_taper','nasal_root'];
-  const legacy7={...card,schema_version:7,evaluator_version:'1.0.0',values:Object.fromEntries(Object.entries(base).filter(([k])=>!v12Keys.includes(k)))};
+  const morphFace=['midface_length','orbital_depth','cheek_lift','nose_profile','lip_profile','jaw_contour'];
+  const morphBody=['shoulder_slope','deltoids','upper_arm_shape','pectorals','back_v','core_definition','quadriceps','calf_shape'];
+  const morphKeys=[...morphFace,...morphBody];
+  const legacy7={...card,schema_version:7,evaluator_version:'1.0.0',values:Object.fromEntries(Object.entries(base).filter(([k])=>![...v12Keys,...morphKeys].includes(k)))};
   assert.deepEqual(decode(legacy7),{name:legacy7.name,values:{...base,...legacy7.values},locked:legacy7.locked,migrated:true});
-  const current={...card,schema_version:8,evaluator_version:'1.2.0',values:{...base,...pack.presets[0].values}};
+  const legacy8={...card,schema_version:8,evaluator_version:'1.2.0',values:Object.fromEntries(Object.entries(base).filter(([k])=>!morphKeys.includes(k)))};
+  legacy8.values.orbital_rim=.4; legacy8.locked=['orbital_rim'];
+  assert.deepEqual(decode(legacy8),{name:legacy8.name,values:{...base,...legacy8.values},locked:legacy8.locked,migrated:true});
+  const current={...card,schema_version:9,evaluator_version:'2.0.0',values:{...base,...pack.presets[0].values}};
   assert.deepEqual(decode(current),{name:current.name,values:current.values,locked:current.locked,migrated:false});
   for(const value of [-1,0.5,2.5,5])assert.throws(()=>decode({...current,values:{...current.values,hair_style:value}}));
   for(const key of ['hair_volume','hair_color','skin_softness'])for(const value of [-1.01,1.01])assert.throws(()=>decode({...current,values:{...current.values,[key]:value}}));
   assert.throws(()=>decode({...current,values:{...current.values,skin_tone:null}}));
   assert.throws(()=>decode({...current,asset_pack:{id:'mh-reference',digest:'unknown'}}));
-  assert.equal(pack.parameters.length,90);
-  assert.deepEqual(pack.parameters.slice(-6).map(p=>p.name),v12Keys);
+  assert.equal(pack.parameters.length,104);
+  assert.deepEqual(pack.parameters.slice(-14).map(p=>p.name),morphKeys);
+  for(const key of morphKeys){const p=pack.parameters.find(p=>p.name===key);assert.deepEqual([p.group,p.min,p.max,p.default,p.morph.external],[morphFace.includes(key)?'face':'body',-1,1,0,false]);for(const value of [-1.01,1.01])assert.throws(()=>decode({...current,values:{...current.values,[key]:value}}));}
+  assert.deepEqual(pack.parameters.slice(-20,-14).map(p=>p.name),v12Keys);
   for(const key of v12Keys){const p=pack.parameters.find(p=>p.name===key);assert.deepEqual([p.group,p.min,p.max,p.default],['face',-1,1,0]);for(const value of [-1.01,1.01])assert.throws(()=>decode({...current,values:{...current.values,[key]:value}}));}
-  assert.deepEqual(pack.presets.map(p=>p.id),['willow','ember','stone','willow_face','ember_face','stone_face','jade']);
+  assert.deepEqual(pack.presets.map(p=>p.id),['willow','ember','stone','willow_face','ember_face','stone_face','jade','lark','peak']);
+  assert(pack.presets.slice(-2).every(p=>p.scope==='full'));
   assert.equal(data.v05Keys.length,71);
   const bodyKeys=['neck_width','chest_width','waist_width','hip_width','arm_girth','thigh_girth','calf_girth','torso_depth'];
   for(const preset of pack.presets.filter(p=>p.scope==='full'))for(const key of bodyKeys)assert(key in preset.values);
@@ -77,6 +86,8 @@ async function test(){
   const added=['gaze_x','gaze_y','iris_size','iris_hue','brow_thickness','lash_length','skin_tone','skin_warmth','lip_tint'];
   for(const key of added)for(const value of [-1,1])cases.push({...base,[key]:value});
   for(const key of v12Keys)for(const value of [-1,1]){assert.notDeepEqual(Array.from(model.shape({...base,[key]:value}).positions),Array.from(model.shape(base).positions),key);cases.push({...base,[key]:value});}
+  for(const key of morphKeys)for(const value of [-1,1]){assert.notDeepEqual(Array.from(model.shape({...base,[key]:value}).positions),Array.from(model.shape(base).positions),key);cases.push({...base,[key]:value});}
+  cases.push({...base,...Object.fromEntries(morphKeys.map((key,i)=>[key,i%2?.7:-.6])),orbital_rim:.3,shoulder_width:-.4});
   cases.push({...base,orbital_rim:.7,malar_arch:-.5,cheek_hollow:.6,jaw_angle:-.4,chin_taper:.8,nasal_root:-.3});
   for(const key of bodyKeys)for(const value of [-1,1])cases.push({...base,[key]:value});
   for(const key of ['head_yaw','head_pitch','hand_left','hand_right'])for(const value of [-1,1])cases.push({...base,pose:7,pose_mirror:1,[key]:value});

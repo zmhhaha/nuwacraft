@@ -39,7 +39,7 @@ aside{background:#fff;border-left:1px solid var(--line);display:flex;flex-direct
 .row strong{font-size:15px}
 .row label{color:var(--weak);font-size:12px;display:flex;align-items:center;gap:4px;cursor:pointer}
 input{accent-color:var(--jade)}
-.presets{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin-top:16px}
+.presets{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:6px;margin-top:16px}
 .portrait{padding:0;overflow:hidden;background:#fafbf8;display:block}
 .portrait canvas{display:block;width:100%;height:clamp(63px,10vh,112px);object-fit:contain;background:linear-gradient(140deg,#edf1e8,#d7e0d5)}
 .portrait span{display:block;font-size:13px;padding:5px}
@@ -155,15 +155,16 @@ button:focus-visible,input:focus-visible{outline:2px solid #c17939;outline-offse
 .angles{flex-wrap:wrap;justify-content:center}
 @media(max-width:1100px){.angles button{padding:6px 7px}#degrees{display:none}}
 @media(max-width:480px){.angles button{padding:5px 3px;font-size:11px}.angles{gap:0}#snapshot{white-space:nowrap}}
+.presets{grid-template-columns:repeat(6,minmax(0,1fr));gap:5px}.portrait canvas{height:auto;aspect-ratio:1}.portrait span{font-size:11px}
 </style></head>
 <body>
 <header>
-<div class="brand"><svg viewBox="0 0 40 40" aria-hidden="true"><rect width="40" height="40" rx="12" fill="#19594d"/><g fill="none" stroke="#fff9e8" stroke-width="2"><path d="M11 29V11L29 29V11"/><ellipse cx="20" cy="20" rx="14" ry="7" transform="rotate(-42 20 20)"/></g></svg><strong>NuwaCraft</strong><small>女娲工坊　/　1.2.0</small></div>
+<div class="brand"><svg viewBox="0 0 40 40" aria-hidden="true"><rect width="40" height="40" rx="12" fill="#19594d"/><g fill="none" stroke="#fff9e8" stroke-width="2"><path d="M11 29V11L29 29V11"/><ellipse cx="20" cy="20" rx="14" ry="7" transform="rotate(-42 20 20)"/></g></svg><strong>NuwaCraft</strong><small>女娲工坊　/　2.0.0</small></div>
 <div class="actions"><button id="undo" title="Ctrl + Z" disabled>撤销</button><button id="redo" title="Ctrl + Y" disabled>重做</button><input id="file" hidden type="file" accept=".json,application/json"><button id="load">读卡</button><button id="save">保存角色卡</button><button id="glb" class="primary" title="导出包含骨骼、当前姿势和镜头信息的 GLB">导出 GLB</button></div>
 </header>
 <main>
 <section class="stage">
- <div class="bar"><div><div class="kicker" id="summary"></div><div class="namebar"><h1 id="title">霁月</h1><button id="rename" aria-label="重命名角色" title="重命名角色"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="m15 5 4 4M4 20l4-1L21 6l-4-4L4 15z"/></svg></button><input hidden id="nameInput" maxlength="80" aria-label="角色名称"></div></div><div class="toolbar"><button id="clay" title="隐藏发型和服装，以统一材质观察头部。角色卡保持原样。" aria-pressed="true">灰模</button><button id="detail">局部放大</button><button id="pin">设为对照</button><button id="compare">按住对照</button></div></div>
+ <div class="bar"><div><div class="kicker" id="summary"></div><div class="namebar"><h1 id="title">云雀</h1><button id="rename" aria-label="重命名角色" title="重命名角色"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="m15 5 4 4M4 20l4-1L21 6l-4-4L4 15z"/></svg></button><input hidden id="nameInput" maxlength="80" aria-label="角色名称"></div></div><div class="toolbar"><button id="clay" title="隐藏发型和服装，以统一材质观察头部。角色卡保持原样。" aria-pressed="true">灰模</button><button id="detail">局部放大</button><button id="pin">设为对照</button><button id="compare">按住对照</button></div></div>
  <div class="viewport"><div id="feet" hidden></div><canvas id="sculpt" tabindex="0" aria-label="三维角色，水平拖动或按左右箭头旋转"></canvas><div id="viewHint">拖动旋转 · 滚轮缩放</div>
  <div class="zoom"><button id="plus" aria-label="放大">＋</button><button id="zoomReset" title="恢复默认缩放">100%</button><button id="minus" aria-label="缩小">−</button></div>
  <button id="showSequence" aria-expanded="false">动作编排 <span id="badge"></span></button>

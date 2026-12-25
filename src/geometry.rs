@@ -361,7 +361,7 @@ impl Pack {
     fn morph_points(&self, values: &BTreeMap<String, f64>) -> Result<Vec<Point>, String> {
         for (name, &value) in values {
             let (min, max) = crate::params::range(name);
-            if !crate::params::KEYS.contains(&name.as_str())
+            if !crate::params::keys().contains(&name.as_str())
                 || !value.is_finite()
                 || !(min..=max).contains(&value)
                 || (crate::params::is_discrete(name) && value.fract() != 0.)
@@ -536,6 +536,7 @@ impl Pack {
         }
         proportions::apply(&self.base, &mut p, self.ground, values);
         sculpt::apply(&self.base, &mut p, values);
+        crate::morphs::apply(&mut p, values);
         Ok(p)
     }
     fn finish(

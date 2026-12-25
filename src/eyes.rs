@@ -298,11 +298,15 @@ fn at_x(mesh: &Mesh, side: usize, x: f32) -> (Point, Point) {
     };
     lids(mesh, side, k as f32 + f.clamp(0., 1.))
 }
-fn lash_root(mesh: &Mesh, side: usize, x: f32) -> Point {
-    let ids = LASH_TOP[side];
+// Measured edge of the lower lid on the same two mirrored skin loops.
+const LASH_BOTTOM: [[usize; 10]; 2] = [
+    [6837, 6834, 6831, 6828, 6825, 6820, 6817, 6814, 6811, 6808],
+    [53, 50, 47, 44, 41, 36, 33, 30, 27, 24],
+];
+fn lid_edge(mesh: &Mesh, side: usize, x: f32, ids: &[usize]) -> Point {
     let sign = if side == 0 { 1. } else { -1. };
     let mut k = 0;
-    while k < 11 && sign * mesh.positions[ids[k + 1]][0] < sign * x {
+    while k + 2 < ids.len() && sign * mesh.positions[ids[k + 1]][0] < sign * x {
         k += 1;
     }
     let a = mesh.positions[ids[k]];
@@ -312,7 +316,10 @@ fn lash_root(mesh: &Mesh, side: usize, x: f32) -> Point {
     } else {
         0.
     };
-    let mut root = mix(a, b, t);
+    mix(a, b, t)
+}
+fn lash_root(mesh: &Mesh, side: usize, x: f32) -> Point {
+    let mut root = lid_edge(mesh, side, x, &LASH_TOP[side]);
     let (up, _) = at_x(mesh, side, x);
     root[1] += (up[1] - root[1]) * mesh.look.blink;
     root[2] = root[2].max(up[2] + 0.00055 * mesh.scale as f32 * mesh.look.blink);
@@ -322,10 +329,10 @@ fn lash_root(mesh: &Mesh, side: usize, x: f32) -> Point {
 fn ocular(up: Point, down: Point, t: f32, u: f32, scale: f32, blink: f32) -> (Point, Point) {
     let mut p = mix(down, up, t);
     let bulge = (1. - ((u - 0.47) / 0.53).powi(2)).max(0.);
-    p[2] += ((0.00024 + 0.00068 * bulge * (4. * t * (1. - t)).max(0.)) * (1. - blink)
+    p[2] += ((0.00024 + 0.00109 * bulge * (4. * t * (1. - t)).max(0.)) * (1. - blink)
         - 0.0006 * blink.powi(8))
         * scale;
-    (p, unit([(u - 0.47) * 1.1, (t - 0.5) * 0.56, 1.]))
+    (p, unit([(u - 0.47) * 1.7, (t - 0.5) * 0.56, 1.]))
 }
 fn iris_color(x: f32, y: f32, hue: f32) -> Point {
     let r = x.hypot(y);
@@ -338,20 +345,20 @@ fn iris_color(x: f32, y: f32, hue: f32) -> Point {
     let fiber = (angle * 67. + r * 13. + (angle * 17.).sin() * 0.8).sin() * 0.5 + 0.5;
     let fine = (angle * 131. - r * 24.).sin() * 0.5 + 0.5;
     let crypt = (angle * 29. + (r * 31.).sin() * 0.65).sin() * 0.5 + 0.5;
-    let light = 0.64 + 0.25 * fiber + 0.12 * fine + 0.17 * crypt + 0.12 * (1. - r);
+    // Upper lid occlusion and warm transmitted light opposite the softbox.
+    let light = (0.57 + 0.32 * fiber + 0.11 * fine + 0.19 * crypt)
+        * (0.46 + 0.90 * smooth(-0.47, 0.78, -y));
     let mut c = base.map(|v| v * light);
-    let collarette = (1. - smooth(0.35, 0.58, r)) * 0.35;
-    c = mix(
-        c,
-        [0.43, 0.245, 0.105],
-        collarette * (1. - hue.max(0.) * 0.65),
-    );
-    c = mix(c, [0.042, 0.052, 0.047], smooth(0.83, 1., r) * 0.86);
-    c = mix([0.012, 0.019, 0.021], c, smooth(0.295, 0.335, r));
-    let shine = 1. - smooth(0.085, 0.145, ((x + 0.28) * 0.82).hypot((y - 0.35) * 1.18));
-    c = mix(c, [0.96, 0.985, 0.97], shine * 0.96);
-    let small = 1. - smooth(0.028, 0.063, (x - 0.26).hypot(y + 0.29));
-    mix(c, [0.71, 0.83, 0.83], small * 0.65)
+    let collar = (1. - smooth(0., 0.17, (r - 0.51 - 0.075 * crypt).abs())) * (0.23 + 0.13 * fine);
+    c = mix(c, [0.56, 0.33, 0.14], collar * light);
+    c = mix(c, [0.052, 0.05, 0.056], smooth(0.77, 0.97, r) * 0.95);
+    c = mix([0.012, 0.019, 0.021], c, smooth(0.385, 0.45, r));
+    let shine = ((x + 0.32) * 0.87).hypot((y - 0.315) * 1.13);
+    let reflection =
+        0.21 * (1. - smooth(0.10, 0.25, shine)) + 0.79 * (1. - smooth(0.097, 0.17, shine));
+    c = mix(c, [1., 0.993, 0.976], reflection);
+    let small = 1. - smooth(0.035, 0.091, (x - 0.31).hypot(y + 0.37));
+    mix(c, [0.75, 0.86, 0.92], small * 0.76)
 }
 fn brow_skin(mesh: &Mesh, side: usize, u: f32, v: f32) -> (Point, Point, Point) {
     let q = u.clamp(0., 1.) * 16.;
@@ -406,15 +413,15 @@ pub fn fit(mesh: &Mesh) -> Eyes {
     };
     let scale = mesh.scale as f32;
     let look = &mesh.look;
-    for side in 0..2 {
+    for (side, bottom_ids) in LASH_BOTTOM.iter().enumerate() {
         let sign = if side == 0 { 1. } else { -1. };
         let (inner, _) = lids(mesh, side, 0.);
         let (outer, _) = lids(mesh, side, 12.);
         let width = (outer[0] - inner[0]).abs();
-        let center_x = inner[0] + (outer[0] - inner[0]) * 0.468 + look.gaze_x * width * 0.16;
+        let center_x = inner[0] + (outer[0] - inner[0]) * 0.456 + look.gaze_x * width * 0.16;
         let (cu, cd) = at_x(mesh, side, center_x);
-        let center_y = cd[1] + (cu[1] - cd[1]) * 0.56 + look.gaze_y * width * 0.105;
-        let radius = width * 0.247 * (1. + look.iris_size * 0.24);
+        let center_y = cd[1] + (cu[1] - cd[1]) * 0.525 + look.gaze_y * width * 0.105;
+        let radius = width * 0.265 * (1. + look.iris_size * 0.24);
         let start = e.points.len() as u32;
         for i in 0..=COLS {
             let (up, down) = lids(mesh, side, i as f32 * 12. / COLS as f32);
@@ -423,17 +430,14 @@ pub fn fit(mesh: &Mesh) -> Eyes {
                 let t = 1.09 * j as f32 / ROWS as f32 - 0.045;
                 let (p, mut n) = ocular(up, down, t, u, scale, look.blink);
                 n[0] *= sign;
-                let shadow = 0.14 * smooth(0.42, 1., t) + 0.065 * (1. - (PI * u).sin().max(0.));
-                let corner = (1. - smooth(0., 0.18, u)) + smooth(0.90, 1., u);
-                e.vertex(
-                    p,
-                    n,
-                    [
-                        0.86 - shadow,
-                        0.875 - shadow * 0.96 - 0.045 * corner,
-                        0.835 - shadow * 0.9 - 0.040 * corner,
-                    ],
-                );
+                let shadow = 0.31 * smooth(0.46, 1., t)
+                    + 0.15 * (1. - smooth(0., 0.18, t))
+                    + 0.19 * (1. - (PI * u).sin().max(0.));
+                let corner = 1. - smooth(0.04, 0.26, u) + smooth(0.79, 1., u);
+                let white = [0.825 - shadow, 0.821 - shadow, 0.81 - shadow * 0.93];
+                let c = mix(white, [0.61, 0.335, 0.285], corner * 0.83);
+                let waterline = 1. - smooth(-0.01, 0.069, t);
+                e.vertex(p, n, mix(c, [0.72, 0.48, 0.405], waterline));
             }
         }
         e.grid(start, COLS, ROWS, side != 0);
@@ -455,7 +459,7 @@ pub fn fit(mesh: &Mesh) -> Eyes {
                 let (mut p, mut n) = ocular(up, down, t, u, scale, look.blink);
                 p[0] = px;
                 p[1] = py;
-                p[2] += (0.000018
+                p[2] += (0.000066
                     - 0.0018 * smooth(1., 1.18, t)
                     - 0.0018 * (1. - smooth(-0.18, 0., t)))
                     * scale;
@@ -490,22 +494,26 @@ pub fn fit(mesh: &Mesh) -> Eyes {
         for i in 0..=64 {
             let u = i as f32 / 64.;
             let envelope =
-                (0.66 + 0.34 * smooth(0., 0.18, u)) * (1. - smooth(0.70, 1., u)).powf(0.6);
+                (0.50 + 0.50 * smooth(0., 0.24, u)) * (1. - smooth(0.70, 1., u)).powf(0.6);
             for j in 0..=8 {
                 let v = j as f32 / 4. - 1.;
                 let (root, n, skin) =
-                    brow_skin(mesh, side, u, v * (0.416 + 0.448 * thickness) * envelope);
+                    brow_skin(mesh, side, u, v * (0.46 + 0.53 * thickness) * envelope);
                 let lift = if thickness < 0.001 {
                     -0.0008
                 } else {
-                    0.00026 * (1. - v * v) - 0.00006
+                    0.00037 * (1. - v * v) - 0.00013
                 };
                 let p = std::array::from_fn(|k| root[k] + n[k] * lift * scale);
-                let opacity = (1. - smooth(0.3, 1., v.abs()))
-                    * smooth(0., 0.035, u)
+                let opacity = (1. - smooth(0.18, 1., v.abs()))
+                    * smooth(0., 0.145, u)
                     * (1. - smooth(0.88, 1., u))
-                    * (0.62 + 0.25 * thickness);
-                e.vertex(p, n, mix(skin, [0.18, 0.12, 0.075], opacity));
+                    * (0.67 + 0.25 * thickness);
+                e.vertex(
+                    p,
+                    n,
+                    mix(skin.map(|x| x * 0.83), [0.145, 0.091, 0.064], opacity),
+                );
             }
         }
         e.grid(start, 64, 8, side != 0);
@@ -513,31 +521,36 @@ pub fn fit(mesh: &Mesh) -> Eyes {
             let row = hair / 36;
             let index = hair % 36;
             let u = (index as f32 + 0.24 + random(hair) * 0.5) / 36.;
-            let spread = 0.48 + 1.12 * thickness;
+            let spread = 0.46 + 0.53 * thickness;
             let envelope =
-                (0.70 + 0.30 * smooth(0., 0.18, u)) * (1. - smooth(0.74, 1., u)).powf(0.55);
-            let root_v =
-                ((row as f32 - 1.) * 0.37 + (random(hair + 113) - 0.5) * 0.20) * spread * envelope;
-            let length = (0.24 + 0.26 * random(hair + 221)) * spread * envelope;
-            let flow = 0.014 + 0.046 * u;
+                (0.58 + 0.42 * smooth(0., 0.24, u)) * (1. - smooth(0.7, 1., u)).powf(0.6);
+            let band = row as f32 - 1.;
+            let root_v = (band * 0.46 + (random(hair + 113) - 0.5) * 0.29) * spread * envelope;
+            let sweep = smooth(0., 0.43, u);
+            let length =
+                (0.67 - 0.6 * sweep - 0.26 * band + 0.2 * random(hair + 221)) * spread * envelope;
+            let flow = (0.024 + 0.055 * sweep)
+                * (0.82 + 0.30 * random(hair + 77))
+                * (1. - smooth(0.81, 1., u));
             let start = e.points.len() as u32;
             for step in 0..=5 {
                 let t = step as f32 / 5.;
-                let v = root_v + length * (t - 0.35);
+                let v = root_v + length * (t - 0.43) + 0.085 * (PI * t).sin() * envelope;
                 let (root, n, _) = brow_skin(mesh, side, u + flow * t, v);
                 let lift = if thickness < 0.001 {
                     -0.00065
                 } else {
-                    0.00024 + 0.00014 * (PI * t).sin()
+                    0.00031 + 0.00012 * (PI * t).sin()
                 };
-                let half = (0.000045 + 0.000065 * thickness)
+                let half = (0.000042 + 0.000065 * thickness)
                     * (0.55 + 0.45 * random(hair + 73))
                     * (1. - t * 0.96)
                     * envelope
                     * scale;
                 for edge in [-1., 1.] {
                     let mut p = std::array::from_fn(|j| root[j] + n[j] * lift * scale);
-                    p[0] += edge * half * sign;
+                    p[0] += edge * half * sign * (1. - sweep);
+                    p[1] -= edge * half * (0.4 + 0.6 * sweep);
                     e.vertex(
                         p,
                         n,
@@ -554,50 +567,69 @@ pub fn fit(mesh: &Mesh) -> Eyes {
         let fullness = (look.lash_length + 1.) * 0.5;
         let start = e.points.len() as u32;
         for i in 0..=72 {
-            let u = 0.055 + 0.925 * i as f32 / 72.;
+            let u = 0.026 + 0.967 * i as f32 / 72.;
             let px = inner[0] + (outer[0] - inner[0]) * u;
             let root = lash_root(mesh, side, px);
-            let envelope = (PI * u).sin().max(0.).powf(0.8);
-            for edge in [-1., 1.] {
+            let envelope = (PI * u).sin().max(0.).powf(0.61) * smooth(0.026, 0.19, u);
+            let half = (0.00027 + 0.00053 * fullness) * envelope * scale;
+            for j in 0..=4 {
+                let t = j as f32 / 4.;
                 let mut p = root;
-                p[1] += edge
-                    * (0.000065 + 0.00020 * fullness + 0.00012 * look.blink)
-                    * envelope
-                    * scale;
-                p[2] += if fullness < 0.001 {
-                    -0.0007 * scale
-                } else {
-                    0.00015 * scale
-                };
-                e.vertex(
-                    p,
-                    unit([sign * (u - 0.5) * 0.5, 0.2, 1.]),
-                    mix([0.19, 0.15, 0.115], [0.115, 0.078, 0.060], look.blink),
+                p[1] += (2. * t - 1.37) * half;
+                p[2] += (0.00016 + 0.00022 * (PI * t).sin()) * scale;
+                let color = mix(
+                    [0.094, 0.052, 0.044],
+                    [0.46, 0.275, 0.19],
+                    smooth(0.59, 1., t),
                 );
+                e.vertex(p, unit([sign * (u - 0.5) * 0.5, 0.2, 1.]), color);
             }
         }
-        e.grid(start, 72, 1, side != 0);
+        e.grid(start, 72, 4, side != 0);
+        // A narrow rose rim and brighter wet edge travel with the lower lid.
+        let start = e.points.len() as u32;
+        for i in 0..=72 {
+            let u = 0.06 + 0.925 * i as f32 / 72.;
+            let px = inner[0] + (outer[0] - inner[0]) * u;
+            let root = lid_edge(mesh, side, px, bottom_ids);
+            let envelope = (PI * i as f32 / 72.).sin().max(0.).sqrt() * (1. - look.blink);
+            for j in 0..=3 {
+                let t = j as f32 / 3.;
+                let mut p = root;
+                p[1] += (t - 0.4) * 0.00077 * envelope * scale;
+                p[2] += (0.00017 * (PI * t).sin() + 0.00009 - 0.0006 * look.blink) * scale;
+                let color = [
+                    [0.56, 0.32, 0.25],
+                    [0.42, 0.215, 0.162],
+                    [0.83, 0.605, 0.51],
+                    [0.63, 0.37, 0.32],
+                ][j];
+                e.vertex(p, unit([sign * (u - 0.5) * 0.6, 0.46, 1.]), color);
+            }
+        }
+        e.grid(start, 72, 3, side != 0);
         for hair in 0..48 {
-            let u = 0.10 + 0.85 * (hair as f32 + 0.35) / 48.;
+            let u = 0.10 + 0.85 * (hair as f32 + 0.25 + 0.48 * random(hair + 921)) / 48.;
             let px = inner[0] + (outer[0] - inner[0]) * u;
             let root = lash_root(mesh, side, px);
             let envelope = (PI * u).sin().max(0.).powf(0.65);
-            let length = (0.00065 + 0.0030 * fullness)
+            let length = (0.00115 + 0.0042 * fullness)
                 * envelope
                 * (0.78 + 0.22 * random(hair + 827))
                 * scale;
             let start = e.points.len() as u32;
             for step in 0..=5 {
                 let t = step as f32 / 5.;
-                let half = (0.000013 + 0.000043 * fullness) * (1. - 0.985 * t) * scale;
+                let half = (0.000045 + 0.000087 * fullness) * (1. - 0.985 * t) * scale;
                 for edge in [-1., 1.] {
                     let mut p = root;
-                    p[0] += sign * length * (0.10 + 0.72 * u) * t + edge * half * sign;
-                    p[1] += length * (0.30 * t + 0.48 * t * t) * (1. - 0.65 * look.blink);
+                    p[0] += sign * length * (-0.23 + 1.05 * u + 0.16 * random(hair + 13)) * t
+                        + edge * half * sign;
+                    p[1] += length * (0.16 * t + 0.57 * t * t) * (1. - 0.65 * look.blink);
                     p[2] += if fullness < 0.001 {
                         -0.0007 * scale
                     } else {
-                        0.00018 * scale + length * (0.76 * t - 0.28 * t * t)
+                        0.00036 * scale + length * (0.76 * t - 0.28 * t * t)
                     };
                     e.vertex(
                         p,

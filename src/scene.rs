@@ -100,7 +100,12 @@ impl Scene {
     pub fn new(mesh: &Mesh, template: bool) -> Self {
         let look = mesh.look;
         let mut base = mesh.clone();
-        crate::expression::apply(&mut base);
+        // Studio templates supply the unmodified paint table. The editor
+        // applies oral shading together with expressions after sampling it.
+        if !template {
+            crate::expression::shade_mouth(&mut base);
+            crate::expression::apply(&mut base);
+        }
         crate::wardrobe::tint(&mut base, look.outfit);
         let outfit = crate::wardrobe::dress(&base, look.outfit, look.cloth_color);
         let rig = rig::solve(mesh, look.pose, look.pose_amount);

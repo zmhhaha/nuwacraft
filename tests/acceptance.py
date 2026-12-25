@@ -1,5 +1,6 @@
 """Offline black-box acceptance: python tests/acceptance.py PATH_TO_BINARY."""
 import base64
+import hashlib
 import json
 import pathlib
 import queue
@@ -24,6 +25,9 @@ ACTION_KEYS = "blink jaw_open smile brow_mood pose pose_amount outfit cloth_colo
 BODY_KEYS = "neck_width chest_width waist_width hip_width arm_girth thigh_girth calf_girth torso_depth".split()
 DIRECTION_KEYS = "pose_mirror head_yaw head_pitch hand_left hand_right".split()
 V12_KEYS = "orbital_rim malar_arch cheek_hollow jaw_angle chin_taper nasal_root".split()
+MORPH_FACE = "midface_length orbital_depth cheek_lift nose_profile lip_profile jaw_contour".split()
+MORPH_BODY = "shoulder_slope deltoids upper_arm_shape pectorals back_v core_definition quadriceps calf_shape".split()
+MORPH_KEYS = MORPH_FACE + MORPH_BODY
 PACK_DIGEST = "cc06e51f227b2d5dd06f66806dcbf3314bfd49536348849e3c3f3b4b80124a02"
 
 
@@ -155,8 +159,9 @@ class Acceptance(unittest.TestCase):
         old_keys = set().union(*groups.values())
         self.assertEqual(len(old_keys), 50)
         groups["body"].update(BODY_KEYS)
-        groups["face"].update(V12_KEYS)
-        all_keys = old_keys | set(NEW_KEYS) | set(V023_KEYS) | set(ACTION_KEYS) | set(BODY_KEYS) | set(DIRECTION_KEYS) | set(V12_KEYS)
+        groups["face"].update(V12_KEYS + MORPH_FACE)
+        groups["body"].update(MORPH_BODY)
+        all_keys = old_keys | set(NEW_KEYS) | set(V023_KEYS) | set(ACTION_KEYS) | set(BODY_KEYS) | set(DIRECTION_KEYS) | set(V12_KEYS) | set(MORPH_KEYS)
         with tempfile.TemporaryDirectory(prefix="nuwacraft-v021-") as tmp:
             root = pathlib.Path(tmp).resolve()
             client = Client(BINARY, root)
@@ -164,8 +169,12 @@ class Acceptance(unittest.TestCase):
                 listing = client.ok("list_parameters", pack_id="mh-reference")
                 all_params = {p["name"]: p for p in listing["parameters"]}
                 self.assertEqual(set(all_params), all_keys)
-                self.assertEqual([p["name"] for p in listing["parameters"]], OLD_KEYS + NEW_KEYS + V023_KEYS + ACTION_KEYS + BODY_KEYS + DIRECTION_KEYS + V12_KEYS)
+                self.assertEqual([p["name"] for p in listing["parameters"]], OLD_KEYS + NEW_KEYS + V023_KEYS + ACTION_KEYS + BODY_KEYS + DIRECTION_KEYS + V12_KEYS + MORPH_KEYS)
                 self.assertEqual(listing["digest"], PACK_DIGEST)
+                for key in MORPH_KEYS:
+                    p = all_params[key]
+                    self.assertEqual((p["group"], p["min"], p["max"], p["default"]), ("face" if key in MORPH_FACE else "body", -1, 1, 0), key)
+                    self.assertFalse(p["morph"]["external"], key)
                 for key in V12_KEYS:
                     p = all_params[key]
                     self.assertEqual((p["group"], p["min"], p["max"], p["default"]), ("face", -1, 1, 0), key)
@@ -234,11 +243,16 @@ class Acceptance(unittest.TestCase):
                 client.ok("edit_character", character_id=cid, if_revision=before["revision"], values={}, locked=[])
                 edit({key: 0 for key in V12_KEYS})
                 self.assertEqual(positions(), neutral)
+                morph_combo = {key: (0.7 if i % 2 else -0.6) for i, key in enumerate(MORPH_KEYS)}
+                edit(morph_combo)
+                self.assertNotEqual(positions(), neutral)
+                edit({key: 0 for key in MORPH_KEYS})
+                self.assertEqual(positions(), neutral)
                 saved = client.ok("save_character", character_id=cid, revision=get()["revision"])
                 cards = root / "cards"
                 card = json.loads((cards / (saved["card_id"] + ".json")).read_bytes())
-                self.assertEqual(card["schema_version"], 8)
-                self.assertEqual(card["evaluator_version"], "1.2.0")
+                self.assertEqual(card["schema_version"], 9)
+                self.assertEqual(card["evaluator_version"], "2.0.0")
                 self.assertEqual(card["asset_pack"]["digest"], PACK_DIGEST)
                 self.assertEqual(set(card["values"]), all_keys)
                 source = pathlib.Path(__file__).resolve().parent.parent / "docs" / "samples" / "card.json"
@@ -257,13 +271,15 @@ class Acceptance(unittest.TestCase):
                 legacy04["values"].update(face_width=0.4, iris_hue=-0.3)
                 legacy05 = dict(card, schema_version=5, evaluator_version="0.2.3", values={k: card["values"][k] for k in OLD_KEYS + NEW_KEYS + V023_KEYS}, locked=["hair_style"])
                 legacy06 = dict(card, schema_version=6, evaluator_version="0.5.0", values={k: card["values"][k] for k in OLD_KEYS + NEW_KEYS + V023_KEYS + ACTION_KEYS}, locked=["pose"])
-                legacy07 = dict(card, schema_version=7, evaluator_version="1.0.0", values={k: v for k, v in card["values"].items() if k not in V12_KEYS}, locked=["face_width"])
+                legacy07 = dict(card, schema_version=7, evaluator_version="1.0.0", values={k: v for k, v in card["values"].items() if k not in V12_KEYS + MORPH_KEYS}, locked=["face_width"])
                 legacy07["values"].update(face_width=0.4)
+                legacy08 = dict(card, schema_version=8, evaluator_version="1.2.0", values={k: v for k, v in card["values"].items() if k not in MORPH_KEYS}, locked=["orbital_rim"])
+                legacy08["values"].update(orbital_rim=0.4)
                 for bad_key, bad_value in (("hair_style", 4), ("pose", 7)):
                     invalid = dict(legacy06, values=dict(legacy06["values"], **{bad_key: bad_value}))
                     (cards / "invalid-v05.json").write_text(json.dumps(invalid), encoding="utf-8")
                     client.error("load_character", card_id="invalid-v05")
-                for label, old in (("v10", legacy07), ("v05", legacy06), ("v01", legacy01), ("v02", legacy02), ("v021", legacy03), ("v022", legacy04), ("v023", legacy05)):
+                for label, old in (("v12", legacy08), ("v10", legacy07), ("v05", legacy06), ("v01", legacy01), ("v02", legacy02), ("v021", legacy03), ("v022", legacy04), ("v023", legacy05)):
                     path = cards / (label + ".json")
                     raw = json.dumps(old, ensure_ascii=False).encode("utf-8")
                     path.write_bytes(raw)
@@ -282,6 +298,107 @@ class Acceptance(unittest.TestCase):
                     self.assertEqual(positions(), migrated_geometry, label)
             finally:
                 client.close()
+
+    def test_v20_external_morphs(self):
+        with tempfile.TemporaryDirectory(prefix="nuwacraft-morphs-") as tmp:
+            root = pathlib.Path(tmp).resolve()
+            morph_dir = root / "morphs"
+            morph_dir.mkdir()
+            def spec(name, vertex):
+                return {"version": 1, "topology": "mh-reference-13380", "id": name,
+                        "label": "Custom " + name, "description": "Acceptance morph " + name,
+                        "group": "face", "deltas": [[vertex, 3, -2, 1]]}
+            files = {}
+            for name, vertex in (("custom_active", 5), ("custom_locked", 6), ("custom_unused", 7)):
+                raw = (json.dumps(spec(name, vertex), ensure_ascii=False, indent=2) + "\n").encode("utf-8")
+                path = morph_dir / (name + ".morph.json")
+                path.write_bytes(raw)
+                files[name] = (path, raw)
+
+            client = Client(BINARY, root)
+            try:
+                catalog = client.ok("list_parameters", pack_id="mh-reference")
+                parameters = {p["name"]: p for p in catalog["parameters"]}
+                self.assertEqual(len(parameters), 107)
+                for name, (_, raw) in files.items():
+                    p = parameters[name]
+                    self.assertEqual((p["group"], p["min"], p["max"], p["default"]), ("face", -1, 1, 0))
+                    self.assertEqual(p["morph"], {"sha256": hashlib.sha256(raw).hexdigest(), "vertices": 1, "external": True})
+                    found = client.ok("search_parameters", query=name)
+                    self.assertIn(name, [item["name"] for item in found["parameters"]])
+                state = client.ok("create_character", pack_id="mh-reference", name="external")
+                cid = state["character_id"]
+                def geometry(rev):
+                    result = client.ok("export_character", character_id=cid, revision=rev, format="glb")
+                    return glb_positions(pathlib.Path(url2pathname(urlsplit(result["uri"]).path)).read_bytes())
+                neutral = geometry(state["revision"])
+                changed = client.ok("edit_character", character_id=cid, if_revision=state["revision"],
+                                    values={"custom_active": 1}, locked=["custom_locked"])
+                moved = geometry(changed["revision"])
+                self.assertNotEqual(neutral, moved)
+                self.assertGreater(max(abs(a-b) for a,b in zip(neutral[5], moved[5])), 0.0001)
+                before = client.ok("get_character", character_id=cid)
+                client.error("edit_character", character_id=cid, if_revision=before["revision"], values={"custom_locked": .5})
+                self.assertEqual(client.ok("get_character", character_id=cid), before)
+                client.error("edit_character", character_id=cid, if_revision=before["revision"], values={"custom_active": 1.01})
+                saved = client.ok("save_character", character_id=cid, revision=before["revision"])
+                card_id = saved["card_id"]
+                card = json.loads((root / "cards" / (card_id + ".json")).read_bytes())
+                self.assertEqual(card["schema_version"], 9)
+                self.assertEqual(card["evaluator_version"], "2.0.0")
+                self.assertEqual(card["values"]["custom_active"], 1)
+                self.assertEqual(card["values"]["custom_locked"], 0)
+                self.assertNotIn("custom_unused", card["values"])
+                self.assertEqual(card["asset_pack"]["morphs"], {name: hashlib.sha256(files[name][1]).hexdigest() for name in ("custom_active", "custom_locked")})
+                clean = client.ok("create_character", pack_id="mh-reference", name="unused external")
+                clean_id = client.ok("save_character", character_id=clean["character_id"], revision=clean["revision"])["card_id"]
+                clean_card = json.loads((root / "cards" / (clean_id + ".json")).read_bytes())
+                self.assertFalse(set(files) & set(clean_card["values"]))
+                self.assertFalse(clean_card["asset_pack"].get("morphs"))
+            finally:
+                client.close()
+            client = Client(BINARY, root)
+            try:
+                restored = client.ok("load_character", card_id=card_id)
+                self.assertEqual(restored["values"]["custom_active"], 1)
+                self.assertIn("custom_locked", restored["locked"])
+                cid = restored["character_id"]
+                result = client.ok("export_character", character_id=cid, revision=restored["revision"], format="glb")
+                self.assertEqual(glb_positions(pathlib.Path(url2pathname(urlsplit(result["uri"]).path)).read_bytes()), moved)
+            finally:
+                client.close()
+            path, raw = files["custom_active"]
+            path.write_bytes(raw + b" ")
+            client = Client(BINARY, root)
+            try:
+                client.error("load_character", card_id=card_id)
+                client.ok("load_character", card_id=clean_id)
+            finally:
+                client.close()
+            path.unlink()
+            client = Client(BINARY, root)
+            try:
+                client.error("load_character", card_id=card_id)
+                client.ok("load_character", card_id=clean_id)
+            finally:
+                client.close()
+
+        invalid_specs = [dict(spec("custom_bad", 5), version=2),
+                         dict(spec("custom_bad", 5), topology="other"),
+                         dict(spec("custom_bad", 5), id="nose_width"),
+                         dict(spec("custom_bad", 5), group="eyes"),
+                         dict(spec("custom_bad", 5), deltas=[[13380, 1, 0, 0]]),
+                         dict(spec("custom_bad", 5), deltas=[[5, 0, 0, 0]]),
+                         dict(spec("custom_bad", 5), deltas=[[5, 15, 15, 0]]),
+                         dict(spec("custom_bad", 5), deltas=[[5, 1, 0, 0], [5, 1, 0, 0]]),
+                         dict(spec("custom_bad", 5), extra=True)]
+        for invalid in invalid_specs:
+            with self.subTest(invalid=invalid), tempfile.TemporaryDirectory(prefix="nuwacraft-invalid-morph-") as tmp:
+                root = pathlib.Path(tmp).resolve()
+                (root / "morphs").mkdir()
+                (root / "morphs" / "invalid.morph.json").write_text(json.dumps(invalid), encoding="utf-8")
+                result = subprocess.run([str(BINARY), "mcp", "--data-dir", str(root)], input="", capture_output=True, text=True, timeout=30)
+                self.assertNotEqual(result.returncode, 0, invalid)
 
     def test_v10_sequence(self):
         with tempfile.TemporaryDirectory(prefix="nuwacraft-v10-") as tmp:
@@ -577,6 +694,9 @@ class Acceptance(unittest.TestCase):
                 self.assertEqual(len({tuple(s["values"][k] for k in sorted(parameters))
                                       for s in presets.values()}), 3)
                 self.assertEqual(len({tuple(positions(s["character_id"])) for s in presets.values()}), 3)
+                for name in ("lark", "peak"):
+                    state = create(preset=name)
+                    self.assertNotEqual(positions(state["character_id"]), positions(neutral["character_id"]), name)
                 jade = create(preset="jade")
                 self.assertNotIn(tuple(positions(jade["character_id"])), {tuple(positions(s["character_id"])) for s in presets.values()})
                 client.error("create_character", pack_id="mh-reference", name="invalid", preset="jade_face")
@@ -664,9 +784,10 @@ class Acceptance(unittest.TestCase):
         with tempfile.TemporaryDirectory(prefix="nuwacraft-v11-") as tmp:
             client = Client(BINARY, pathlib.Path(tmp).resolve())
             try:
-                self.assertEqual(client.server_info["version"], "1.2.0")
+                self.assertEqual(client.server_info["version"], "2.0.0")
                 catalog = client.ok("list_parameters", pack_id="mh-reference")
-                self.assertEqual([p["id"] for p in catalog["presets"]], ["willow", "ember", "stone", "willow_face", "ember_face", "stone_face", "jade"])
+                self.assertEqual([p["id"] for p in catalog["presets"]], ["willow", "ember", "stone", "willow_face", "ember_face", "stone_face", "jade", "lark", "peak"])
+                self.assertTrue(all(p["scope"] == "full" for p in catalog["presets"][-2:]))
                 self.assertEqual(catalog["frames"], ["body", "head", "clay"])
                 names = {p["name"] for p in catalog["parameters"]}
                 search = client.ok("search_parameters", query="nose", limit=3)

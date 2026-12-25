@@ -35,15 +35,17 @@ pub fn generate(pack: &Pack, path: &Path) -> Result<(), String> {
     for k in params::V021_KEYS
         .into_iter()
         .chain(params::PROPORTION_KEYS)
+        .chain(nuwacraft::morphs::library().iter().map(|m| m.id.as_str()))
         .chain(params::SCULPT_KEYS)
         .chain(["skin_tone", "skin_warmth", "lip_tint", "skin_softness"])
     {
         if k == "height_cm" {
             continue;
         }
-        let paint = !params::V021_KEYS.contains(&k)
-            && !params::PROPORTION_KEYS.contains(&k)
-            && !params::SCULPT_KEYS.contains(&k);
+        let paint = matches!(
+            k,
+            "skin_tone" | "skin_warmth" | "lip_tint" | "skin_softness"
+        );
         let mut directions = Vec::new();
         for v in [-1., 1.] {
             let mut input = params::defaults();
@@ -81,14 +83,13 @@ pub fn generate(pack: &Pack, path: &Path) -> Result<(), String> {
     let data = json!({
         "expression":nuwacraft::expression::data(),
         "bodyIds":pack.body_ids(),"rig":nuwacraft::rig::data(),"wardrobe":nuwacraft::wardrobe::data(),
-        "v10Keys":params::V10_KEYS.as_slice(), "v05Keys":params::V05_KEYS.as_slice(), "v023Keys":params::V023_KEYS.as_slice(),
+        "v12Keys":params::KEYS.as_slice(),"v10Keys":params::V10_KEYS.as_slice(), "v05Keys":params::V05_KEYS.as_slice(), "v023Keys":params::V023_KEYS.as_slice(),
         "origin":STANDARD.encode(origin),"styles":styles,"v022Keys":params::V022_KEYS.as_slice(),
         "legacyKeys":params::V02_KEYS, "v021Keys":params::V021_KEYS.as_slice(), "pack":pack.digest,
         "base":STANDARD.encode(glb::template(&base)), "targets":targets, "tints":tints,
         "catalog":params::catalog()
     });
     let html = include_str!("demo.html")
-        .replace("__STUDIO_DATA__", &data.to_string())
         .replace("__STUDIO_RENDER__", include_str!("studio-render.js"))
         .replace("__STUDIO_UI__", include_str!("studio-ui.js"))
         .replace(
@@ -108,6 +109,7 @@ pub fn generate(pack: &Pack, path: &Path) -> Result<(), String> {
                 "\n",
                 include_str!("studio-model.js")
             ),
-        );
+        )
+        .replace("__STUDIO_DATA__", &data.to_string());
     fs::write(path, html).map_err(|e| e.to_string())
 }

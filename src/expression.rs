@@ -73,6 +73,16 @@ fn smooth(a: f32, b: f32, x: f32) -> f32 {
     let t = ((x - a) / (b - a)).clamp(0., 1.);
     t * t * (3. - 2. * t)
 }
+/// Surface shading is independent of expression deformation. Even a relaxed
+/// mouth can expose the inside along the lip seam.
+pub(crate) fn shade_mouth(mesh: &mut Mesh) {
+    for &i in ORAL_INTERIOR {
+        for channel in &mut mesh.colors[i] {
+            *channel *= 0.27 - mesh.look.jaw_open * 0.19;
+        }
+    }
+}
+
 pub fn apply(mesh: &mut Mesh) {
     let look = mesh.look;
     let (blink, jaw, smile, mood) = (look.blink, look.jaw_open, look.smile, look.brow_mood);
@@ -105,11 +115,6 @@ pub fn apply(mesh: &mut Mesh) {
             let chin = smooth(seam - 0.09 * scale, seam - 0.045 * scale, y);
             p[1] -= jaw * 0.012 * scale * face * lower * chin;
             p[2] -= jaw * 0.0015 * scale * face * lower * chin;
-        }
-        for &i in ORAL_INTERIOR {
-            for k in 0..3 {
-                mesh.colors[i][k] *= 1. - jaw * 0.92;
-            }
         }
     }
 

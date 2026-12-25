@@ -5,6 +5,7 @@ pub mod eyes;
 pub mod geometry;
 pub mod glb;
 pub mod hair;
+pub mod morphs;
 pub mod params;
 pub mod render;
 pub mod rig;

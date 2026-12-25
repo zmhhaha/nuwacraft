@@ -2,15 +2,15 @@ const $=id=>document.getElementById(id);
 const {parameters,presets}=data.catalog, model=makeStudio(data);
 const base=Object.fromEntries(parameters.map(p=>[p.name,p.default]));
 const canvas=$('sculpt'),neutralMesh=model.shape(base);
-const initialPreset=presets.find(p=>p.id==='jade')??presets[0];
+const initialPreset=presets.find(p=>p.id==='lark')??presets[0];
 let values={...initialPreset.values},name=initialPreset.label,locked=[],mesh=model.shape(values);
-let section='face',detail=false,head=true,angle=0,comparing=false,drag=null,queue=0,timer;
+let section='face',detail=false,head=true,angle=18,comparing=false,drag=null,queue=0,timer;
 const ends={orbital_rim:['平缓','立体'],malar_arch:['收拢','展开'],cheek_hollow:['饱满','收紧'],jaw_angle:['收窄','增宽'],chin_taper:['宽','窄'],nasal_root:['降低','抬高'],gaze_x:['屏幕左','屏幕右'],gaze_y:['向下','向上'],iris_size:['小','大'],iris_hue:['深棕','青蓝'],brow_thickness:['纤细','浓厚'],lash_length:['短','长'],skin_tone:['浅','深'],skin_warmth:['冷','暖'],lip_tint:['淡','浓'],hair_volume:['贴合','蓬松'],hair_color:['墨黑','栗色'],skin_softness:['立体','柔和'],blink:['睁眼','闭眼'],jaw_open:['闭嘴','张嘴'],smile:['垂落','微笑'],brow_mood:['舒展','皱眉'],pose_amount:['中立','完整动作'],cloth_color:['青碧','暖赭'],head_yaw:['向画面左','向画面右'],head_pitch:['抬头','低头'],hand_left:['张掌','握拳'],hand_right:['张掌','握拳']};
 function status(text){
   clearTimeout(timer);$('status').textContent=text;$('status').hidden=false;
   timer=setTimeout(()=>$('status').hidden=true,3400);
 }
-let clay=true, previewPitch=0;
+let clay=false, previewPitch=0;
 const previews=new WeakMap();
 function previewMesh(source){
   if(!head||!previewPitch)return source;
@@ -60,7 +60,8 @@ function update(){
 }
 function visible(){
   const fields=parameters.filter(p=>p.group===section);
-  if(section==='face')fields.sort((a,b)=>Number(sculptKeys.has(b.name))-Number(sculptKeys.has(a.name)));
+  const rank=p=>p.morph?.external?0:p.morph?1:sculptKeys.has(p.name)?2:3;
+  if(section==='face'||section==='body')fields.sort((a,b)=>rank(a)-rank(b));
   return fields;
 }
 function syncGaze(){
@@ -356,9 +357,12 @@ function controls(){
     const k=p.name,field=document.createElement('div'),cm=k==='height_cm';
     field.className='field';
     const label=k==='face_shape'?'脸型 · 椭圆至方形':p.label;
-    field.innerHTML='<div class="row"><label for="'+k+'">'+label+'</label><output for="'+k+'"></output></div>';
+    const inputId=p.morph?.external?'morph-'+k:k;
+    field.innerHTML='<div class="row"><label for="'+inputId+'"></label><output for="'+inputId+'"></output></div>';
+    field.querySelector('label').textContent=label;
+    if(p.description)field.title=p.description;
     field.querySelector('.row').append(lockButton(k));
-    const slider=document.createElement('input');slider.type='range';slider.id=k;
+    const slider=document.createElement('input');slider.type='range';slider.id=inputId;
     slider.min=p.min;slider.max=p.max;slider.step=p.step??(cm?0.1:0.01);slider.value=values[k];
     slider.disabled=locked.includes(k);
     const show=()=>field.querySelector('output').textContent=(slider.disabled?'已锁定　':'')+(cm?values[k].toFixed(1)+' cm':k==='pose_amount'?Math.round(values[k]*100)+'%':values[k].toFixed(2));
@@ -390,7 +394,7 @@ function presetSelection(id,part){
 function applyPreset(id){
   const p=presets.find(p=>p.id===id),part=$('only').checked,next=presetSelection(id,part);
   previewPitch=0;clay=id==='jade';
-  if(id==='jade'){section='face';head=true;detail=false;angle=0;setZoom(1)}
+  if(['jade','lark','peak'].includes(id)){section='face';head=true;detail=false;angle=clay?0:18;setZoom(1)}
   replace(next.values,part?p.label+' · 局部':p.label);
 }
 $('presetSelect').onchange=e=>applyPreset(e.target.value);
@@ -440,7 +444,7 @@ function download(blob,ext,suffix=''){
 $('glb').onclick=()=>{stopPlayback();download(model.exportGLB(mesh),'glb')};
 $('snapshot').onclick=()=>canvas.toBlob(blob=>download(blob,'png'));
 $('save').onclick=()=>{
- stopPlayback();const card={schema_version:8,evaluator_version:'1.2.0',name,values,locked,asset_pack:{id:'mh-reference',digest:data.pack}};
+ stopPlayback();const card=model.makeCard(name,values,locked);
  download(new Blob([JSON.stringify(card,null,2)],{type:'application/json'}),'json');
 };
 $('load').onclick=()=>$('file').click();

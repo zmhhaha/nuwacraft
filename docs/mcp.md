@@ -1,14 +1,14 @@
 # MCP 工具与角色卡
 
-[返回首页](../README.md) · [v1.2.0 说明](v1.2.md) · [v1.1.0 接口说明](v1.1.md) · [v1.0.0 已实现](v1.0.md)
+[返回首页](../README.md) · [v2.0.0 说明](v2.0.md) · [v1.2.0 说明](v1.2.md) · [v1.1.0 接口说明](v1.1.md) · [v1.0.0 已实现](v1.0.md)
 
-v1.2.0 保持 15 个 MCP 工具，将角色参数扩至 90 项。使用 `nuwacraft mcp` 启动本地服务，内置资产包为 `mh-reference`。助手将人物描述整理为 `traits`，服务按固定词表映射到滑块。参阅[v1.2.0 说明](v1.2.md)及[v1.1.0 词表、候选图和尺寸实测](v1.1.md)。
+v2.0.0 保持 15 个 MCP 工具，提供 104 个内置参数，并可从用户数据目录加载最多 64 个自定义形变。角色卡使用 schema 9 / evaluator 2.0.0。`traits` 仍是有限语义词表，未改为自由文本雕刻。详情见 [v2.0.0 说明](v2.0.md)；v1.x 版本说明继续保留。
 
 ## 选角与拟合
 
 | 工具 | 参数与结果 |
 | --- | --- |
-| `search_parameters` | 可选 `query`、`group`、`limit`。按中文标签、别名或英文名查找，默认最多 12 项，上限 90 |
+| `search_parameters` | 可选 `query`、`group`、`limit`。按中文标签、别名或英文名查找，默认最多 12 项；当前目录最多 168 项（104 内置加 64 自定义） |
 | `generate_variants` | 返回 2 至 9 个独立角色和编号图。默认 `count=9`、`seed=0`、`strength=0.8`、`scope=face`。第一格复制当前角色；脸部候选包含六项面部轴 |
 | `compare_characters` | 当前角色排第一位，`others` 传入另外 1 至 8 个角色的引用。返回编号对照图与相对第一位的差异键 |
 | `blend_characters` | `other` 指定第二人，`amount` 从 0 到 1，默认 0.5。新角色继承第一人的服装、发型、表情、锁定项、身高和姿势；脸部混合包含六项面部轴 |
@@ -55,7 +55,7 @@ v1.2.0 保持 15 个 MCP 工具，将角色参数扩至 90 项。使用 `nuwacra
 
 ## 参数与角色预设
 
-`list_parameters` 返回 90 个参数的范围、单位、默认值、推荐取景和预设内容。新增六轴为 `orbital_rim`、`malar_arch`、`cheek_hollow`、`jaw_angle`、`chin_taper`、`nasal_root`，范围均为 −1 至 1；`face_shape` 语义选项也会映射到这些面部轴。姿势 `pose` 取 0 到 8：中立、抬臂、屈肘、提膝、弓步冲拳、金鸡独立、侧踢、马步、空势；`pose_amount` 为 0 到 1，默认 1。`outfit` 为 0 到 2，支持青色素模、交领练功服和短打。表情参数包括眨眼、张嘴、微笑和眉形情绪。创建和编辑依次应用 `preset`、`traits`、`values`。可单独提交预设或语义特征。锁定项与预设冲突时整次拒绝。参数目录也可在离线工坊操作。
+`list_parameters` 返回 104 个内置参数以及当前已加载的自定义形变。内置脸部/身体形变由 `face_shape`、`build` 等语义选项联动；额外形变以独立滑块暴露。9 个预设为 `willow`、`ember`、`stone`、三个 `_face` 变体、`jade`、`lark`（云雀）和 `peak`（岳川）。创建和编辑依次应用 `preset`、`traits`、`values`。可单独提交预设或语义特征。锁定项与预设冲突时整次拒绝。参数目录也可在离线工坊操作。
 
 `preset_mode` 支持 `full`、`names`、`none`。不分组默认返回完整预设，分组默认省略预设数值。
 
@@ -116,7 +116,7 @@ v1.2.0 保持 15 个 MCP 工具，将角色参数扩至 90 项。使用 `nuwacra
 }
 ```
 
-`framing` 可取 `body` 或 `head`。预览图片块的 `mimeType` 为 `image/png`，`data` 只存 Base64 数据。较大的 GLB 单独写入本地，避免将网格塞进模型上下文。
+`framing` 可取 `body`、`head` 或 `clay`；`clay` 返回六视图检查图，其余返回四视图。图片块的 `mimeType` 为 `image/png`，`data` 只存 Base64 数据。较大的 GLB 单独写入本地，避免将网格塞进模型上下文。
 
 ## 动作序列导出
 
@@ -131,12 +131,32 @@ CLI 可用 `nuwacraft sequence DIR 4,7,6 --preset willow` 导出同类序列；`
 - 版本不匹配时返回 `revision_conflict` 和当前版本。助手先重新读取再决定是否提交。旧的预览或导出请求不会悄悄改用新版本。
 - 参数超出资产范围、参数锁定、缺少资产或几何无效等业务错误返回 `isError: true`，包含错误码、字段及恢复提示。失败时不改变角色或产生半份文件。未知工具等协议问题按 JSON-RPC 报错。
 
+## 自定义形变文件
+
+服务启动时从用户数据目录的 `morphs` 子目录读取 `.morph.json` 文件。默认根目录为 `%USERPROFILE%\.nuwacraft`（Windows）或 `$HOME/.nuwacraft`；`NUWACRAFT_HOME` 可改根目录，MCP 也可用 `--data-dir DIR` 指定。`NUWACRAFT_MORPHS` 可直接指定形变目录。内置 14 项形变始终加载，外部文件最多 64 个。
+
+每个文件描述针对固定 `mh-reference-13380` 拓扑的稀疏顶点位移，含 `version`、`topology`、`id`、`label`、`description`、`group`（`face` 或 `body`）和 `deltas`（按顶点索引递增的 `[index, x, y, z]` 数组）。参数范围是 −1 到 1。文件上限 1 MiB，每个文件最多 13,380 个不同顶点；单顶点位移上限为 15 mm。重复 ID、未知字段、错误拓扑、越界索引或无效数据会被拒绝。
+
+```json
+{
+  "version": 1,
+  "topology": "mh-reference-13380",
+  "id": "soft_cheek",
+  "label": "柔和面颊",
+  "description": "调整面颊轮廓",
+  "group": "face",
+  "deltas": [[5201, 0.0, 0.0, 2.0]]
+}
+```
+
+角色卡只记录实际使用或锁定的外部形变及其 SHA-256。加载卡片时，本机必须有 ID 和摘要都匹配的形变文件；缺失或内容变化会报资产不匹配。卡片不内嵌形变数据。形变按固定基础网格的顶点索引应用，不能直接用于其它拓扑或资产包。
+
 ## 面部灰模检查
 
 `preview_character` 的 `framing` 可设为 `clay`。返回 1536×1024 PNG，固定排布正面、45°、90°、−45°、低头和抬头六视图；统一中立灰模并重置发型、衣着、表情和视线表现，便于观察面部形体。它不修改角色状态。CLI 可用 `nuwacraft sculpt DIR --preset jade` 输出 `clay.png`。`jade` 的显示名为“霁月”；没有 `jade_face` 预设。
 ## 角色卡
 
-v1.2.0 写入 `schema_version=8`、`evaluator_version="1.2.0"` 和完整的 90 项参数。可迁移 schema 1 至 7 的已知旧卡；新增六轴设为 0，旧参数值与锁定项保留，载入时返回迁移说明且不改写源卡。保存迁移后的角色会生成新 schema 8 卡。v1.0.0 的 schema 7 / evaluator 1.0.0 格式仍作为迁移来源。姿势默认进度为 1，因此旧卡缺少 `pose_amount` 时会采用完整动作进度，其姿势仍为中立。
+v2.0.0 写入 `schema_version=9`、`evaluator_version="2.0.0"`。已知 schema 1 至 8 的旧卡会迁移到 schema 9；新增内置参数取默认值，旧参数值和锁定项保留，源卡不改写。v1.2.0 的 schema 8 / evaluator 1.2.0 也是已知迁移来源。使用中的外部形变需在加载端以相同 ID 和 SHA-256 提供；保存卡片会记录其依赖摘要。
 
 下面是一个旧版迁移输入示意卡片，`asset_pack.digest` 是占位符，实际保存时由服务写入清单的完整 SHA-256 摘要。卡片只保存可重建人物的输入，派生网格和测量结果在加载时重新求值。
 

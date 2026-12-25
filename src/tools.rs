@@ -10,7 +10,7 @@ fn revision() -> Value {
 }
 fn values() -> Value {
     let mut properties = json!({});
-    for key in params::KEYS {
+    for &key in params::keys() {
         let (min, max) = params::range(key);
         properties[key] = json!({"type": if params::is_discrete(key) {"integer"} else {"number"}, "minimum":min,"maximum":max});
         if let Some(description) = params::description(key) {
@@ -39,7 +39,7 @@ fn output(parameters: bool) -> Value {
 fn wire_values() -> Value {
     let mut groups = std::collections::BTreeMap::<String, Vec<&str>>::new();
     let schema = values();
-    for key in params::KEYS {
+    for &key in params::keys() {
         let mut field = schema["properties"][key].clone();
         field.as_object_mut().unwrap().remove("description");
         groups.entry(field.to_string()).or_default().push(key);
@@ -97,10 +97,10 @@ pub fn list() -> &'static Value {
     LIST.get_or_init(||{
     let specs=[
         ("list_parameters","Full catalogue. Filter by group for preset summaries, or use search_parameters for short results.",object(json!({"pack_id":identifier(),"group":group(),"preset_mode":{"type":"string","enum":["full","names","none"]}}),&[])),
-        ("search_parameters","Compact slider lookup by Chinese label, English key or group. Returns up to 12 by default.",object(json!({"query":{"type":"string","minLength":1,"maxLength":80},"group":group(),"limit":{"type":"integer","minimum":1,"maximum":params::KEYS.len()}}),&[])),
+        ("search_parameters","Compact slider lookup by Chinese label, English key or group. Returns up to 12 by default.",object(json!({"query":{"type":"string","minLength":1,"maxLength":80},"group":group(),"limit":{"type":"integer","minimum":1,"maximum":params::keys().len()}}),&[])),
         ("create_character","Create from defaults, optional preset, semantic traits, then absolute values in that priority order.",object(json!({"pack_id":identifier(),"name":{"type":"string","minLength":1,"maxLength":80},"preset":preset(),"traits":nuwacraft::traits::schema(),"values":wire_values()}),&["pack_id","name"])),
         ("get_character","Read the current character revision, parameters, locks and measurements.",object(json!({"character_id":identifier()}),&["character_id"])),
-        ("edit_character","Atomic preset, traits, then values. Unlock parameters in a separate edit before changing them.",object(json!({"character_id":identifier(),"if_revision":revision(),"preset":preset(),"values":wire_values(),"traits":nuwacraft::traits::schema(),"locked":{"type":"array","items":{"type":"string","enum":params::KEYS.as_slice()},"uniqueItems":true,"maxItems":params::KEYS.len()}}),&["character_id","if_revision"])),
+        ("edit_character","Atomic preset, traits, then values. Unlock parameters in a separate edit before changing them.",object(json!({"character_id":identifier(),"if_revision":revision(),"preset":preset(),"values":wire_values(),"traits":nuwacraft::traits::schema(),"locked":{"type":"array","items":{"type":"string","enum":params::keys()},"uniqueItems":true,"maxItems":params::keys().len()}}),&["character_id","if_revision"])),
         ("generate_variants","Create 2-9 independent editable candidates with a numbered PNG. First is an unchanged copy. Keeps locks, styling, expression, height and pose. Defaults: face, 9, seed 0, strength 0.8.",actor(json!({"scope":scope(),"count":{"type":"integer","minimum":2,"maximum":9},"seed":{"type":"integer","minimum":0,"maximum":4294967295u64},"strength":unit(),"framing":view(),"angle":angle()}),&[])),
         ("compare_characters","Numbered PNG in request order, starting with this character. Same camera, lighting and scale.",actor(json!({"others":{"type":"array","minItems":1,"maxItems":8,"items":actor(json!({}),&[])},"framing":view(),"angle":angle()}),&["others"])),
         ("blend_characters","New editable character. Blend only face/body shape toward other. Keep first character's locks, styling, height, expression and pose. Defaults: face, amount 0.5.",actor(json!({"other":actor(json!({}),&[]),"scope":scope(),"amount":unit()}),&["other"])),
@@ -341,7 +341,7 @@ mod tests {
 
     #[test]
     fn all_v023_parameters_and_presets_share_the_declared_contract() {
-        for key in params::KEYS {
+        for &key in params::keys() {
             let (min, max) = params::range(key);
             let bounds = [min, max];
             for value in bounds {
@@ -454,6 +454,6 @@ mod tests {
                 }
             }
         }
-        assert_eq!(keys.len(), params::KEYS.len());
+        assert_eq!(keys.len(), params::keys().len());
     }
 }

@@ -11,7 +11,7 @@ use std::{
     path::{Path, PathBuf},
 };
 
-const USAGE: &str = "NuwaCraft 1.2.0
+const USAGE: &str = "NuwaCraft 2.0.0
   nuwacraft mcp [--data-dir DIR]                    Start the offline MCP server (default)
   nuwacraft render DIR [SHOULDER NOSE]              Write body.png, head.png, model.glb
   nuwacraft sculpt DIR --preset jade                Inspect a hairless head in six views (clay.png)
@@ -21,7 +21,7 @@ const USAGE: &str = "NuwaCraft 1.2.0
   nuwacraft render DIR --preset willow [key=value ...]
   nuwacraft sequence DIR 4,7,6 --preset willow       Export a sequence of full poses
   nuwacraft render DIR --values height_cm=175 jaw_width=0.4
-Use jade, willow, ember, stone or the original three _face variants. Hair styles 0..4: bald, side part, bun, crop, ponytail.
+Use lark, peak, jade, willow, ember, stone or the original three _face variants. Hair styles 0..4: bald, side part, bun, crop, ponytail.
 Pose 0..8: rest, raise arm, bend elbow, knee lift, punch, crane, side kick, horse stance, empty stance.
 Outfit 0..2: studio, robe, training. See list_parameters for ranges.";
 
@@ -40,6 +40,17 @@ fn data_dir() -> PathBuf {
 fn run() -> Result<(), String> {
     let args: Vec<_> = env::args().skip(1).collect();
     let args: Vec<_> = args.iter().map(String::as_str).collect();
+    if !matches!(args.as_slice(), ["--help" | "-h" | "--version" | "-V"]) {
+        let root = if let ["mcp", "--data-dir", dir] = args.as_slice() {
+            PathBuf::from(dir)
+        } else {
+            data_dir()
+        };
+        let dir = env::var_os("NUWACRAFT_MORPHS")
+            .map(PathBuf::from)
+            .unwrap_or_else(|| root.join("morphs"));
+        nuwacraft::morphs::initialize(&dir)?;
+    }
     match args.as_slice() {
         ["--help" | "-h"] => {
             println!("{USAGE}");

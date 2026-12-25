@@ -16,7 +16,7 @@ pub const V02_KEYS: [&str; 13] = [
     "arm_length",
     "leg_length",
 ];
-pub const PRESETS: [&str; 7] = [
+pub const PRESETS: [&str; 9] = [
     "willow",
     "ember",
     "stone",
@@ -24,6 +24,8 @@ pub const PRESETS: [&str; 7] = [
     "ember_face",
     "stone_face",
     "jade",
+    "lark",
+    "peak",
 ];
 pub const V021_KEYS: [&str; 50] = [
     "face_shape",
@@ -394,8 +396,17 @@ const GROUPS: [&str; 90] = [
     "face",
     "face",
 ];
+pub fn keys() -> &'static [&'static str] {
+    static ALL: std::sync::OnceLock<Vec<&str>> = std::sync::OnceLock::new();
+    ALL.get_or_init(|| {
+        KEYS.into_iter()
+            .chain(crate::morphs::library().iter().map(|m| m.id.as_str()))
+            .collect()
+    })
+}
 pub fn defaults() -> BTreeMap<String, f64> {
-    KEYS.iter()
+    keys()
+        .iter()
         .map(|&k| {
             (
                 k.into(),
@@ -450,6 +461,114 @@ pub fn description(key: &str) -> Option<&'static str> {
     })
 }
 pub fn preset(id: &str) -> Option<BTreeMap<String, f64>> {
+    if id == "lark" || id == "peak" {
+        let athletic = id == "peak";
+        let mut values = preset(if athletic { "stone" } else { "jade" })?;
+        let styling: &[(&str, f64)] = if athletic {
+            &[
+                ("midface_length", -0.11),
+                ("orbital_depth", 0.14),
+                ("cheek_lift", 0.08),
+                ("nose_profile", 0.07),
+                ("lip_profile", -0.13),
+                ("jaw_contour", -0.25),
+                ("shoulder_slope", 0.45),
+                ("deltoids", 0.85),
+                ("upper_arm_shape", 0.72),
+                ("pectorals", 1.0),
+                ("back_v", 0.85),
+                ("core_definition", 0.72),
+                ("quadriceps", 0.7),
+                ("calf_shape", 0.65),
+                ("hair_style", 3.0),
+                ("outfit", 2.0),
+                ("face_shape", 0.09),
+                ("jaw_width", -0.11),
+                ("chin_depth", -0.27),
+                ("nose_width", 0.14),
+                ("jaw_angle", -0.15),
+                ("orbital_rim", 0.16),
+                ("cheek_hollow", 0.03),
+                ("malar_arch", 0.09),
+                ("waist_width", 0.35),
+                ("thigh_girth", 0.39),
+                ("nose_depth", 0.18),
+                ("eye_opening", 0.21),
+                ("head_yaw", 0.0),
+                ("cloth_color", -0.7),
+                ("face_width", 0.23),
+                ("chin_taper", 0.26),
+                ("chin_height", -0.17),
+                ("brow_depth", 0.24),
+                ("brow_angle", 0.03),
+                ("brow_height", -0.08),
+                ("cheekbones", 0.19),
+                ("eye_size", 0.18),
+                ("eye_spacing", -0.12),
+                ("mouth_width", 0.28),
+                ("mouth_corners", 0.15),
+                ("nose_tip_width", 0.18),
+                ("nose_flare", 0.18),
+                ("nose_bridge", 0.18),
+                ("iris_size", 0.03),
+                ("hair_volume", 0.06),
+                ("skin_softness", 0.05),
+                ("cheek_volume", 0.23),
+                ("hip_width", -0.55),
+                ("shoulder_width", 0.8),
+                ("chest_width", 0.28),
+                ("torso_depth", -0.18),
+            ]
+        } else {
+            &[
+                ("midface_length", -0.25),
+                ("orbital_depth", 0.13),
+                ("cheek_lift", 0.38),
+                ("nose_profile", -0.16),
+                ("lip_profile", 0.05),
+                ("jaw_contour", -0.21),
+                ("shoulder_slope", 0.23),
+                ("deltoids", 0.26),
+                ("upper_arm_shape", 0.16),
+                ("pectorals", 0.08),
+                ("back_v", 0.21),
+                ("core_definition", 0.3),
+                ("quadriceps", 0.25),
+                ("calf_shape", 0.25),
+                ("hair_style", 2.0),
+                ("hair_color", -0.78),
+                ("outfit", 1.0),
+                ("cloth_color", -0.35),
+                ("eye_size", 0.56),
+                ("eye_opening", 0.42),
+                ("iris_size", 0.08),
+                ("gaze_x", -0.08),
+                ("skin_warmth", 0.05),
+                ("brow_thickness", -0.23),
+                ("brow_angle", 0.17),
+                ("lip_tint", 0.19),
+                ("nose_length", -0.09),
+                ("nose_depth", -0.04),
+                ("nose_tip_angle", 0.33),
+                ("nose_bridge", 0.08),
+                ("chin_depth", 0.07),
+                ("chin_height", -0.28),
+                ("mouth_depth", -0.24),
+                ("gaze_y", 0.07),
+                ("eye_outer", 0.35),
+                ("brow_height", 0.14),
+                ("eye_y", 0.13),
+                ("smile", 0.24),
+                ("jaw_angle", -0.24),
+                ("cheek_hollow", 0.06),
+                ("malar_arch", 0.17),
+            ]
+        };
+        for &(k, v) in styling {
+            values.insert(k.into(), v);
+        }
+        return Some(values);
+    }
     if id == "jade" {
         let mut values = preset("willow")?;
         // Jade was tuned under neutral clay lighting, including the profile and both pitches.
@@ -610,6 +729,12 @@ pub fn preset(id: &str) -> Option<BTreeMap<String, f64>> {
     values.insert("outfit".into(), [1., 2., 1.][i % 3]);
     values.insert("cloth_color".into(), [-0.5, 0.65, 0.1][i % 3]);
     if i >= 3 {
+        for m in crate::morphs::library()
+            .iter()
+            .filter(|m| m.group == "body")
+        {
+            values.remove(&m.id);
+        }
         for (k, g) in KEYS.iter().zip(GROUPS) {
             if matches!(g, "body" | "hair" | "pose" | "wardrobe") {
                 values.remove(*k);
@@ -620,7 +745,7 @@ pub fn preset(id: &str) -> Option<BTreeMap<String, f64>> {
 }
 pub fn catalog() -> Value {
     let base = defaults();
-    let parameters:Vec<_>=KEYS.iter().enumerate().map(|(i,&k)|{
+    let mut parameters:Vec<_>=KEYS.iter().enumerate().map(|(i,&k)|{
  let height=k=="height_cm";
  let (min,max)=range(k);
  let area=if matches!(GROUPS[i], "body" | "pose" | "wardrobe"){"body"}else{"head"};
@@ -628,7 +753,8 @@ pub fn catalog() -> Value {
  if let Some(description)=description(k){parameter["description"]=json!(description);}
  parameter
  }).collect();
-    let presets:Vec<_>=PRESETS.iter().enumerate().map(|(i,&id)|json!({"id":id,"label":(if id=="jade"{"霁月"}else{["青柳","丹枫","玄岩"][i%3]}),"scope":if i<3 || id=="jade"{"full"}else{"face"},"values":preset(id).unwrap()})).collect();
+    parameters.extend(crate::morphs::library().iter().map(|m| m.parameter()));
+    let presets:Vec<_>=PRESETS.iter().enumerate().map(|(i,&id)|json!({"id":id,"label":(if id=="lark"{"云雀"}else if id=="peak"{"岳川"}else if id=="jade"{"霁月"}else{["青柳","丹枫","玄岩"][i%3]}),"scope":if !(3..6).contains(&i){"full"}else{"face"},"values":preset(id).unwrap()})).collect();
     json!({"parameters":parameters,"presets":presets})
 }
 
@@ -752,8 +878,8 @@ mod tests {
         for id in PRESETS.into_iter().take(3) {
             let full = preset(id).unwrap();
             let face = preset(&format!("{id}_face")).unwrap();
-            assert_eq!(full.len(), 90);
-            assert_eq!(face.len(), 66);
+            assert_eq!(full.len(), keys().len());
+            assert_eq!(face.len(), 66 + crate::morphs::FACE.len());
             let appearance: Vec<_> = LOOK_KEYS.iter().map(|k| full[*k]).collect();
             assert!(appearance.iter().all(|v| (-1.0..=1.0).contains(v)));
             assert!(!appearances.contains(&appearance));
