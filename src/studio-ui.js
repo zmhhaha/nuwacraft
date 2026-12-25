@@ -2,24 +2,45 @@ const $=id=>document.getElementById(id);
 const {parameters,presets}=data.catalog, model=makeStudio(data);
 const base=Object.fromEntries(parameters.map(p=>[p.name,p.default]));
 const canvas=$('sculpt'),neutralMesh=model.shape(base);
-let values={...presets[0].values,pose:4,pose_amount:1},name=presets[0].label,locked=[],mesh=model.shape(values);
-let section='pose',detail=false,head=false,angle=12,comparing=false,drag=null,queue=0,timer;
-const ends={gaze_x:['屏幕左','屏幕右'],gaze_y:['向下','向上'],iris_size:['小','大'],iris_hue:['深棕','青蓝'],brow_thickness:['纤细','浓厚'],lash_length:['短','长'],skin_tone:['浅','深'],skin_warmth:['冷','暖'],lip_tint:['淡','浓'],hair_volume:['贴合','蓬松'],hair_color:['墨黑','栗色'],skin_softness:['立体','柔和'],blink:['睁眼','闭眼'],jaw_open:['闭嘴','张嘴'],smile:['垂落','微笑'],brow_mood:['舒展','皱眉'],pose_amount:['中立','完整动作'],cloth_color:['青碧','暖赭'],head_yaw:['向画面左','向画面右'],head_pitch:['抬头','低头'],hand_left:['张掌','握拳'],hand_right:['张掌','握拳']};
+const initialPreset=presets.find(p=>p.id==='jade')??presets[0];
+let values={...initialPreset.values},name=initialPreset.label,locked=[],mesh=model.shape(values);
+let section='face',detail=false,head=true,angle=0,comparing=false,drag=null,queue=0,timer;
+const ends={orbital_rim:['平缓','立体'],malar_arch:['收拢','展开'],cheek_hollow:['饱满','收紧'],jaw_angle:['收窄','增宽'],chin_taper:['宽','窄'],nasal_root:['降低','抬高'],gaze_x:['屏幕左','屏幕右'],gaze_y:['向下','向上'],iris_size:['小','大'],iris_hue:['深棕','青蓝'],brow_thickness:['纤细','浓厚'],lash_length:['短','长'],skin_tone:['浅','深'],skin_warmth:['冷','暖'],lip_tint:['淡','浓'],hair_volume:['贴合','蓬松'],hair_color:['墨黑','栗色'],skin_softness:['立体','柔和'],blink:['睁眼','闭眼'],jaw_open:['闭嘴','张嘴'],smile:['垂落','微笑'],brow_mood:['舒展','皱眉'],pose_amount:['中立','完整动作'],cloth_color:['青碧','暖赭'],head_yaw:['向画面左','向画面右'],head_pitch:['抬头','低头'],hand_left:['张掌','握拳'],hand_right:['张掌','握拳']};
 function status(text){
   clearTimeout(timer);$('status').textContent=text;$('status').hidden=false;
   timer=setTimeout(()=>$('status').hidden=true,3400);
 }
+let clay=true, previewPitch=0;
+const previews=new WeakMap();
+function previewMesh(source){
+  if(!head||!previewPitch)return source;
+  const previous=previews.get(source);
+  if(previous?.pitch===previewPitch)return previous.mesh;
+  const result=model.shape({...source.values,head_pitch:previewPitch});
+  previews.set(source,{mesh:result,pitch:previewPitch});
+  return result;
+}
+const sculptKeys=new Set(parameters.slice(data.v10Keys.length).map(p=>p.name));
 function draw(){
   queue=0;
   const box=canvas.getBoundingClientRect(),ratio=Math.min(2,1350/Math.max(box.height,box.width));
   const w=Math.max(1,Math.round(box.width*ratio)),h=Math.max(1,Math.round(box.height*ratio));
   if(canvas.width!==w||canvas.height!==h){canvas.width=w;canvas.height=h}
-  drawMesh(canvas,comparing?(pinned?.mesh??neutralMesh):mesh,angle,head,detail?section:'',zoomFactor);
+  const inspecting=head && clay;
+  $('clay').hidden=!head;
+  $('clay').setAttribute('aria-pressed',inspecting);
+  $('clay').textContent=inspecting?'看上色':'看灰模';
+  const shown=previewMesh(comparing?(pinned?.mesh??neutralMesh):mesh);
+  drawMesh(canvas,shown,angle,head,detail?section:'',zoomFactor,inspecting);
+  for(const b of document.querySelectorAll('[data-pitch]')){
+    b.hidden=!head;
+    b.setAttribute('aria-pressed',previewPitch===Number(b.dataset.pitch));
+  }
   $('detail').hidden=!head;
   $('detail').setAttribute('aria-pressed',detail);
   $('detail').textContent=detail?'返回头像':'局部放大';
   $('degrees').textContent=Math.round(angle)+'°';
-  for(const b of document.querySelectorAll('[data-angle]'))b.setAttribute('aria-pressed',Math.round(angle)===+b.dataset.angle);
+  for(const b of document.querySelectorAll('[data-angle]'))b.setAttribute('aria-pressed',!previewPitch&&Math.round(angle)===+b.dataset.angle);
 }
 function requestDraw(){if(!queue)queue=requestAnimationFrame(draw)}
 function update(){
@@ -32,12 +53,16 @@ function update(){
   if(!playback)syncQueue();
   $('feet').hidden=head;
   for(const b of $('presets').children){
-    const p=presets.find(x=>x.id===b.dataset.id+($('only').checked?'_face':''));
+    const p=presetSelection(b.dataset.id,$('only').checked);
     b.setAttribute('aria-pressed',Object.entries(p.values).every(([k,v])=>values[k]===v));
   }
   requestDraw();
 }
-function visible(){return parameters.filter(p=>p.group===section)}
+function visible(){
+  const fields=parameters.filter(p=>p.group===section);
+  if(section==='face')fields.sort((a,b)=>Number(sculptKeys.has(b.name))-Number(sculptKeys.has(a.name)));
+  return fields;
+}
 function syncGaze(){
   const dot=$('gazeDot');
   if(!dot)return;
@@ -358,25 +383,40 @@ function replace(fields,label){
   if(locked.some(k=>k in fields && values[k]!==fields[k]))return status('组合会改动锁定项。解锁后可应用。');
   remember();Object.assign(values,fields);name=label;controls();update();
 }
+function presetSelection(id,part){
+  const full=presets.find(p=>p.id===id);
+  return presets.find(p=>p.id===id+(part?'_face':''))??{...full,values:Object.fromEntries(Object.entries(full.values).filter(([k])=>!part||!['body','hair','pose','wardrobe'].includes(parameters.find(p=>p.name===k).group)))};
+}
+function applyPreset(id){
+  const p=presets.find(p=>p.id===id),part=$('only').checked,next=presetSelection(id,part);
+  previewPitch=0;clay=id==='jade';
+  if(id==='jade'){section='face';head=true;detail=false;angle=0;setZoom(1)}
+  replace(next.values,part?p.label+' · 局部':p.label);
+}
+$('presetSelect').onchange=e=>applyPreset(e.target.value);
 for(const p of presets.filter(p=>p.scope==='full')){
+  const option=document.createElement('option');option.value=p.id;option.textContent=p.label;$('presetSelect').append(option);
   const b=document.createElement('button');b.className='portrait';b.dataset.id=p.id;
   b.innerHTML='<canvas width="220" height="190"></canvas><span>'+p.label+'</span>';
   $('presets').append(b);
   drawMesh(b.firstChild,model.shape(p.values),15,true);
-  b.onclick=()=>{
-    const part=$('only').checked;
-    const next=presets.find(q=>q.id===p.id+(part?'_face':''));
-    replace(next.values,part?p.label+' · 局部':p.label);
-  };
+  b.onclick=()=>{$('presetSelect').value=p.id;applyPreset(p.id)};
 }
+$('presetSelect').value=initialPreset.id;
 $('only').onchange=update;
 $('neutral').onclick=()=>replace(base,'中立');
 $('reset').onclick=()=>replace(Object.fromEntries(visible().map(p=>[p.name,p.default])),name);
 for(const b of document.querySelectorAll('[data-section]'))b.onclick=()=>{
-  stopPlayback();setZoom(1);section=b.dataset.section;head=!['body','pose','wardrobe'].includes(section);if(!head)detail=false;controls();update();
+  stopPlayback();setZoom(1);previewPitch=0;section=b.dataset.section;if(['look','skin','hair'].includes(section))clay=false;head=!['body','pose','wardrobe'].includes(section);if(!head)detail=false;controls();update();
 };
+$('clay').onclick=()=>{clay=!clay;requestDraw()};
 $('detail').onclick=()=>{setZoom(1);detail=!detail;requestDraw()};
-for(const b of document.querySelectorAll('[data-angle]'))b.onclick=()=>{angle=+b.dataset.angle;requestDraw()};
+for(const b of document.querySelectorAll('[data-angle]'))b.onclick=()=>{previewPitch=0;angle=+b.dataset.angle;requestDraw()};
+for(const b of document.querySelectorAll('[data-pitch]'))b.onclick=()=>{
+  previewPitch=previewPitch===Number(b.dataset.pitch)?0:Number(b.dataset.pitch);
+  angle=previewPitch?20:0;requestDraw();
+  if(previewPitch)status('仅预览头部俯仰，保存角色卡和 GLB 时沿用原姿势。');
+};
 canvas.onpointerdown=e=>{drag={x:e.clientX,a:angle};canvas.setPointerCapture(e.pointerId)};
 canvas.onpointermove=e=>{if(drag){angle=(drag.a+(drag.x-e.clientX)*0.52+3600)%360;requestDraw()}};
 canvas.onlostpointercapture=()=>drag=null;
@@ -400,7 +440,7 @@ function download(blob,ext,suffix=''){
 $('glb').onclick=()=>{stopPlayback();download(model.exportGLB(mesh),'glb')};
 $('snapshot').onclick=()=>canvas.toBlob(blob=>download(blob,'png'));
 $('save').onclick=()=>{
- stopPlayback();const card={schema_version:7,evaluator_version:'1.0.0',name,values,locked,asset_pack:{id:'mh-reference',digest:data.pack}};
+ stopPlayback();const card={schema_version:8,evaluator_version:'1.2.0',name,values,locked,asset_pack:{id:'mh-reference',digest:data.pack}};
  download(new Blob([JSON.stringify(card,null,2)],{type:'application/json'}),'json');
 };
 $('load').onclick=()=>$('file').click();
@@ -410,7 +450,7 @@ $('file').onchange=async e=>{
  try{
   if(file.size>65536)throw Error();
   const card=model.readCard(await file.text());
-  remember();values=card.values;locked=card.locked;name=card.name;controls();update();
+  remember();previewPitch=0;clay=false;values=card.values;locked=card.locked;name=card.name;controls();update();
   status(card.migrated?'已载入旧版角色卡，新增项采用中立值，原卡保持不变':'角色卡已载入');
  }catch{status('无法读取。请检查角色卡版本、参数和资产摘要。')}
 };

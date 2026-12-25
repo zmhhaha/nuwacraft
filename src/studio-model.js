@@ -171,10 +171,11 @@ function makeStudio(data) {
       [1,'0.1','bca0ce43e537e9dc6d50eceb8cbb16ba69fb796065293adfb99dbe8276fb46d5',['shoulder_width','nose_width']],
       [2,'0.2','5ebc57cabe3fbade4a6fdfa581b3b55dab287ce51ebe4e208a1d414f2c1fb797',data.legacyKeys],
       [3,'0.2.1','cc06e51f227b2d5dd06f66806dcbf3314bfd49536348849e3c3f3b4b80124a02',data.v021Keys],
-      [4,'0.2.2',data.pack,data.v022Keys],
-      [5,'0.2.3',data.pack,data.v023Keys],
-      [6,'0.5.0',data.pack,data.v05Keys],
-      [7,'1.0.0',data.pack,params.map(p=>p.name)]
+      [4,'0.2.2','cc06e51f227b2d5dd06f66806dcbf3314bfd49536348849e3c3f3b4b80124a02',data.v022Keys],
+      [5,'0.2.3','cc06e51f227b2d5dd06f66806dcbf3314bfd49536348849e3c3f3b4b80124a02',data.v023Keys],
+      [6,'0.5.0','cc06e51f227b2d5dd06f66806dcbf3314bfd49536348849e3c3f3b4b80124a02',data.v05Keys],
+      [7,'1.0.0','cc06e51f227b2d5dd06f66806dcbf3314bfd49536348849e3c3f3b4b80124a02',data.v10Keys],
+      [8,'1.2.0',data.pack,params.map(p=>p.name)]
     ];
     const schema=schemas.find(([version,evaluator,digest])=>version===card.schema_version &&
       evaluator===card.evaluator_version && digest===card.asset_pack.digest);
@@ -187,7 +188,7 @@ function makeStudio(data) {
       if(card.schema_version<7 && ((p.name==='pose'&&value>6)||(p.name==='hair_style'&&value>3)))throw Error('Invalid legacy range');
       values[p.name]=value;
     }
-    return {name:card.name,values,locked:card.locked,migrated:card.schema_version!==7};
+    return {name:card.name,values,locked:card.locked,migrated:card.schema_version!==8};
   }
   return {shape,exportGLB,readCard};
 }

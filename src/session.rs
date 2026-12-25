@@ -69,8 +69,8 @@ impl Card {
         let mut values = params::defaults();
         values.extend(overrides(args)?);
         Ok(Self {
-            schema_version: 7,
-            evaluator_version: "1.0.0".into(),
+            schema_version: 8,
+            evaluator_version: "1.2.0".into(),
             asset_pack: AssetRef {
                 id: PACK.into(),
                 digest: pack.digest.clone(),
@@ -81,10 +81,10 @@ impl Card {
         })
     }
     fn validate(&self, pack: &Pack) -> Result<(), Value> {
-        if self.schema_version != 7 || self.evaluator_version != "1.0.0" {
+        if self.schema_version != 8 || self.evaluator_version != "1.2.0" {
             return Err(error(
                 "unsupported_card_version",
-                "Expected schema 7 and evaluator 1.0.0",
+                "Expected schema 8 and evaluator 1.2.0",
             ));
         }
         if self.asset_pack.id != PACK || self.asset_pack.digest != pack.digest {
@@ -118,6 +118,7 @@ impl Card {
             4 => (&params::V022_KEYS, "0.2.2", V022_DIGEST),
             5 => (&params::V023_KEYS, "0.2.3", V023_DIGEST),
             6 => (&params::V05_KEYS, "0.5.0", V023_DIGEST),
+            7 => (&params::V10_KEYS, "1.0.0", V023_DIGEST),
             _ => return Ok(false),
         };
         if self.evaluator_version != evaluator {
@@ -136,8 +137,9 @@ impl Card {
             ));
         }
         validate_values(&self.values, keys)?;
-        if self.values.get("pose").is_some_and(|v| *v > 6.)
-            || self.values.get("hair_style").is_some_and(|v| *v > 3.)
+        if self.schema_version < 7
+            && (self.values.get("pose").is_some_and(|v| *v > 6.)
+                || self.values.get("hair_style").is_some_and(|v| *v > 3.))
         {
             return Err(error(
                 "invalid_card",
@@ -155,8 +157,8 @@ impl Card {
         let mut values = params::defaults();
         values.extend(self.values.clone());
         self.values = values;
-        self.schema_version = 7;
-        self.evaluator_version = "1.0.0".into();
+        self.schema_version = 8;
+        self.evaluator_version = "1.2.0".into();
         self.asset_pack.digest = pack.digest.clone();
         Ok(true)
     }
@@ -439,7 +441,7 @@ impl Session {
             }
             catalog["pack_id"] = json!(PACK);
             catalog["digest"] = json!(self.pack.digest);
-            catalog["frames"] = json!(["body", "head"]);
+            catalog["frames"] = json!(["body", "head", "clay"]);
             catalog["views"] = json!(["front", "three_quarter", "side", "back"]);
             return Ok((catalog, None));
         }
@@ -466,7 +468,7 @@ impl Session {
             let id = format!("c{}-{}", new_id(), self.actors.len() + 1);
             let mut out = actor.info(&id);
             if migrated {
-                out["migration"] = json!({"from_schema_version":source_schema,"from_evaluator_version":source_evaluator,"to_schema_version":7,"to_evaluator_version":"1.0.0","source_card_unchanged":true,"message":format!("Loaded an authentic v{source_evaluator} card into v1.0.0 with defaults for new parameters. Save to create a new schema 7 card; the original is unchanged.")});
+                out["migration"] = json!({"from_schema_version":source_schema,"from_evaluator_version":source_evaluator,"to_schema_version":8,"to_evaluator_version":"1.2.0","source_card_unchanged":true,"message":format!("Loaded an authentic v{source_evaluator} card into v1.2.0 with defaults for new parameters. Save to create a new schema 8 card; the original is unchanged.")});
             }
             self.actors.insert(id, actor);
             return Ok((out, None));
@@ -606,8 +608,8 @@ mod tests {
         let mut migrated: Card = serde_json::from_value(legacy.clone()).unwrap();
         assert!(migrated.migrate(&pack).unwrap());
         migrated.validate(&pack).unwrap();
-        assert_eq!(migrated.schema_version, 7);
-        assert_eq!(migrated.evaluator_version, "1.0.0");
+        assert_eq!(migrated.schema_version, 8);
+        assert_eq!(migrated.evaluator_version, "1.2.0");
         assert_eq!(migrated.values["shoulder_width"], 0.5);
         assert_eq!(migrated.values["nose_width"], -0.5);
         assert_eq!(migrated.values["height_cm"], 166.589);
@@ -653,10 +655,10 @@ mod tests {
         let mut migrated: Card = serde_json::from_slice(&original).unwrap();
         assert!(migrated.migrate(&pack).unwrap());
         migrated.validate(&pack).unwrap();
-        assert_eq!(migrated.schema_version, 7);
-        assert_eq!(migrated.evaluator_version, "1.0.0");
+        assert_eq!(migrated.schema_version, 8);
+        assert_eq!(migrated.evaluator_version, "1.2.0");
         assert_eq!(migrated.asset_pack.digest, pack.digest);
-        assert_eq!(migrated.values.len(), 84);
+        assert_eq!(migrated.values.len(), 90);
         for key in params::KEYS {
             assert_eq!(
                 migrated.values[key],
@@ -754,8 +756,8 @@ mod tests {
         let (loaded, _) = session
             .call("load_character", &json!({"card_id":"legacy021"}))
             .unwrap();
-        assert_eq!(loaded["migration"]["to_schema_version"], 7);
-        assert_eq!(loaded["migration"]["to_evaluator_version"], "1.0.0");
+        assert_eq!(loaded["migration"]["to_schema_version"], 8);
+        assert_eq!(loaded["migration"]["to_evaluator_version"], "1.2.0");
         assert_eq!(loaded["migration"]["source_card_unchanged"], true);
         assert_eq!(loaded["locked"], legacy["locked"]);
         for key in params::KEYS {
@@ -776,9 +778,9 @@ mod tests {
             .unwrap();
         assert_ne!(saved["card_id"], "legacy021");
         let new_card = session.load(saved["card_id"].as_str().unwrap()).unwrap();
-        assert_eq!(new_card.schema_version, 7);
-        assert_eq!(new_card.evaluator_version, "1.0.0");
-        assert_eq!(new_card.values.len(), 84);
+        assert_eq!(new_card.schema_version, 8);
+        assert_eq!(new_card.evaluator_version, "1.2.0");
+        assert_eq!(new_card.values.len(), 90);
         assert_eq!(fs::read(source).unwrap(), original);
         fs::remove_dir_all(root).unwrap();
     }
@@ -831,8 +833,8 @@ mod tests {
         let mut card: Card = serde_json::from_value(original.clone()).unwrap();
         assert!(card.migrate(&pack).unwrap());
         card.validate(&pack).unwrap();
-        assert_eq!(card.schema_version, 7);
-        assert_eq!(card.evaluator_version, "1.0.0");
+        assert_eq!(card.schema_version, 8);
+        assert_eq!(card.evaluator_version, "1.2.0");
         for key in params::V023_KEYS {
             assert_eq!(card.values[key], values[key]);
         }
@@ -842,7 +844,7 @@ mod tests {
         assert_eq!(card.locked, ["hair_style", "shoulder_width"]);
         assert_eq!(original["schema_version"], 5);
         for (field, value) in [
-            ("evaluator_version", json!("1.0.0")),
+            ("evaluator_version", json!("1.2.0")),
             ("locked", json!(["outfit"])),
         ] {
             let mut bad = original.clone();
@@ -860,9 +862,45 @@ mod tests {
             .is_err());
     }
     #[test]
+    fn v10_migration_requires_exact_source_and_neutral_sculpt() {
+        let pack = Pack::load().unwrap();
+        let values: Values = params::preset("willow")
+            .unwrap()
+            .into_iter()
+            .filter(|(k, _)| params::V10_KEYS.contains(&k.as_str()))
+            .collect();
+        let mut source = json!({"schema_version":7,"evaluator_version":"1.0.0","asset_pack":{"id":PACK,"digest":V023_DIGEST},"name":"旧版","values":values,"locked":["pose"]});
+        source["values"]["pose"] = json!(8.);
+        source["values"]["hair_style"] = json!(4.);
+        let mut card: Card = serde_json::from_value(source.clone()).unwrap();
+        assert!(card.migrate(&pack).unwrap());
+        card.validate(&pack).unwrap();
+        for key in params::SCULPT_KEYS {
+            assert_eq!(card.values[key], 0.);
+        }
+        assert_eq!(card.values["pose"], 8.);
+        for (field, value) in [
+            ("evaluator_version", json!("1.2.0")),
+            ("locked", json!(["orbital_rim"])),
+            ("locked", json!(["pose", "pose"])),
+        ] {
+            let mut bad = source.clone();
+            bad[field] = value;
+            assert!(serde_json::from_value::<Card>(bad)
+                .unwrap()
+                .migrate(&pack)
+                .is_err());
+        }
+        source["values"]["orbital_rim"] = json!(0.);
+        assert!(serde_json::from_value::<Card>(source)
+            .unwrap()
+            .migrate(&pack)
+            .is_err());
+    }
+    #[test]
     fn catalog_group_filters_only_parameters() {
         let full = parameter_catalog(None);
-        assert_eq!(full["parameters"].as_array().unwrap().len(), 84);
+        assert_eq!(full["parameters"].as_array().unwrap().len(), 90);
         let mut total = 0;
         for group in [
             "face",
@@ -892,7 +930,7 @@ mod tests {
             }
             total += count;
         }
-        assert_eq!(total, 84);
+        assert_eq!(total, 90);
         assert_eq!(parameter_catalog(None), params::catalog());
     }
 

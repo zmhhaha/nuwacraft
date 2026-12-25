@@ -23,6 +23,12 @@ pub(super) fn search(args: &Value) -> Value {
         let label = p["label"].as_str().unwrap();
         let group = p["group"].as_str().unwrap();
         let alias = match name {
+            "orbital_rim" => "眉弓 眼眶 眼窝 面部精雕",
+            "malar_arch" => "颧弓 颧骨 外颧 面部精雕",
+            "cheek_hollow" => "颊下 颊凹 瘦脸 面部精雕",
+            "jaw_angle" => "腮帮 下颌 方脸 面部精雕",
+            "chin_taper" => "颏部 下巴 尖下巴 面部精雕",
+            "nasal_root" => "鼻梁 山根 面部精雕",
             "waist_width" => "腰围 腰细 瘦腰",
             "hip_width" => "臀围 骨盆",
             "arm_girth" => "手臂 上臂 肌肉",
@@ -67,7 +73,11 @@ fn blend(first: &Card, other: &Card, scope: &str, amount: f64) -> Values {
     let mut patch = Values::new();
     // V021 contains all facial shape sliders and the original four body axes.
     // Exclude all appearance, expression and pose controls, including head direction.
-    for key in params::V021_KEYS.into_iter().chain(params::PROPORTION_KEYS) {
+    for key in params::V021_KEYS
+        .into_iter()
+        .chain(params::PROPORTION_KEYS)
+        .chain(params::SCULPT_KEYS)
+    {
         if key == "height_cm" || first.locked.iter().any(|k| k == key) {
             continue;
         }

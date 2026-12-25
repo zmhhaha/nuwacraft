@@ -16,13 +16,14 @@ pub const V02_KEYS: [&str; 13] = [
     "arm_length",
     "leg_length",
 ];
-pub const PRESETS: [&str; 6] = [
+pub const PRESETS: [&str; 7] = [
     "willow",
     "ember",
     "stone",
     "willow_face",
     "ember_face",
     "stone_face",
+    "jade",
 ];
 pub const V021_KEYS: [&str; 50] = [
     "face_shape",
@@ -159,7 +160,7 @@ pub const DIRECTION_KEYS: [&str; 5] = [
     "hand_left",
     "hand_right",
 ];
-pub const KEYS: [&str; 84] = {
+pub const V10_KEYS: [&str; 84] = {
     let mut keys = [""; 84];
     let mut i = 0;
     while i < keys.len() {
@@ -169,6 +170,27 @@ pub const KEYS: [&str; 84] = {
             PROPORTION_KEYS[i - 71]
         } else {
             DIRECTION_KEYS[i - 79]
+        };
+        i += 1;
+    }
+    keys
+};
+pub const SCULPT_KEYS: [&str; 6] = [
+    "orbital_rim",
+    "malar_arch",
+    "cheek_hollow",
+    "jaw_angle",
+    "chin_taper",
+    "nasal_root",
+];
+pub const KEYS: [&str; 90] = {
+    let mut keys = [""; 90];
+    let mut i = 0;
+    while i < 90 {
+        keys[i] = if i < 84 {
+            V10_KEYS[i]
+        } else {
+            SCULPT_KEYS[i - 84]
         };
         i += 1;
     }
@@ -188,7 +210,7 @@ pub fn range(key: &str) -> (f64, f64) {
         _ => (-1., 1.),
     }
 }
-const LABELS: [&str; 84] = [
+const LABELS: [&str; 90] = [
     "脸型",
     "面宽",
     "脸颊饱满度",
@@ -273,8 +295,14 @@ const LABELS: [&str; 84] = [
     "抬头低头",
     "左手开合",
     "右手开合",
+    "眉眶立体度",
+    "外颧弓展开度",
+    "颊下收紧度",
+    "下颌角宽度",
+    "颏部收窄度",
+    "山根高度",
 ];
-const GROUPS: [&str; 84] = [
+const GROUPS: [&str; 90] = [
     "face",
     "face",
     "face",
@@ -359,6 +387,12 @@ const GROUPS: [&str; 84] = [
     "pose",
     "pose",
     "pose",
+    "face",
+    "face",
+    "face",
+    "face",
+    "face",
+    "face",
 ];
 pub fn defaults() -> BTreeMap<String, f64> {
     KEYS.iter()
@@ -378,6 +412,13 @@ pub fn defaults() -> BTreeMap<String, f64> {
 }
 pub fn description(key: &str) -> Option<&'static str> {
     Some(match key {
+        "orbital_rim" => "负值眉眶平缓，正值眉眶立体。",
+        "malar_arch" => "负值外颧弓收拢，正值外颧弓展开。",
+        "cheek_hollow" => "负值颊下饱满，正值颊下收紧。",
+        "jaw_angle" => "负值下颌角收窄，正值下颌角增宽。",
+        "chin_taper" => "负值颏部增宽，正值颏部变窄。",
+        "nasal_root" => "负值山根降低，正值山根抬高。",
+
         "gaze_x" => "视线左右：负值向屏幕左，正值向屏幕右；0 为回中。",
         "gaze_y" => "视线上下：负值向下，正值向上；0 为回中。",
         "iris_size" => "虹膜大小：负值较小，正值较大。",
@@ -409,6 +450,51 @@ pub fn description(key: &str) -> Option<&'static str> {
     })
 }
 pub fn preset(id: &str) -> Option<BTreeMap<String, f64>> {
+    if id == "jade" {
+        let mut values = preset("willow")?;
+        // Jade was tuned under neutral clay lighting, including the profile and both pitches.
+        for (key, value) in [
+            ("orbital_rim", 0.33),
+            ("malar_arch", 0.35),
+            ("cheek_hollow", 0.14),
+            ("jaw_angle", -0.19),
+            ("chin_taper", 0.23),
+            ("nasal_root", -0.08),
+            ("nose_depth", 0.24),
+            ("nose_length", -0.18),
+            ("nose_tip_angle", 0.16),
+            ("nose_bridge", 0.12),
+            ("chin_height", -0.18),
+            ("eye_opening", 0.49),
+            ("eye_size", 0.64),
+            ("lip_upper", 0.16),
+            ("lip_lower", 0.24),
+            ("mouth_corners", 0.45),
+            ("cheek_volume", 0.35),
+            ("cheekbones", 0.22),
+            ("chin_depth", 0.24),
+            ("face_width", -0.42),
+            ("mouth_depth", -0.22),
+            ("mouth_width", -0.15),
+            ("eye_spacing", -0.06),
+            ("face_shape", -0.47),
+            ("cheeks", 0.17),
+            ("eye_outer", 0.31),
+            ("nose_tip_width", -0.28),
+            ("nose_width", -0.61),
+            ("eye_y", 0.17),
+            ("iris_size", 0.12),
+            ("brow_thickness", -0.33),
+            ("brow_height", 0.09),
+            ("skin_tone", -0.33),
+            ("hair_style", 0.00),
+            ("pose", 0.00),
+            ("outfit", 0.00),
+        ] {
+            values.insert(key.into(), value);
+        }
+        return Some(values);
+    }
     let i = PRESETS.iter().position(|v| *v == id)?;
     let rows = [
         [
@@ -542,7 +628,7 @@ pub fn catalog() -> Value {
  if let Some(description)=description(k){parameter["description"]=json!(description);}
  parameter
  }).collect();
-    let presets:Vec<_>=PRESETS.iter().enumerate().map(|(i,&id)|json!({"id":id,"label":(["青柳","丹枫","玄岩"][i%3]),"scope":if i<3{"full"}else{"face"},"values":preset(id).unwrap()})).collect();
+    let presets:Vec<_>=PRESETS.iter().enumerate().map(|(i,&id)|json!({"id":id,"label":(if id=="jade"{"霁月"}else{["青柳","丹枫","玄岩"][i%3]}),"scope":if i<3 || id=="jade"{"full"}else{"face"},"values":preset(id).unwrap()})).collect();
     json!({"parameters":parameters,"presets":presets})
 }
 
@@ -551,8 +637,40 @@ mod tests {
     use super::*;
 
     #[test]
+    fn sculpt_catalog_and_jade_preserve_released_presets() {
+        assert_eq!(&KEYS[..84], &V10_KEYS);
+        assert_eq!(&KEYS[84..], &SCULPT_KEYS);
+        let catalog = catalog();
+        for (i, key) in SCULPT_KEYS.iter().enumerate() {
+            let p = &catalog["parameters"][84 + i];
+            assert_eq!(p["name"], *key);
+            assert_eq!(p["group"], "face");
+            assert_eq!(p["default"], 0.);
+            assert_eq!(p["min"], -1.);
+            assert_eq!(p["max"], 1.);
+            assert_eq!(p["type"], "number");
+            for id in &PRESETS[..6] {
+                assert_eq!(preset(id).unwrap()[*key], 0.);
+            }
+        }
+        let jade = preset("jade").unwrap();
+        let willow = preset("willow").unwrap();
+        assert!(preset("jade_face").is_none());
+        for key in SCULPT_KEYS {
+            assert!(jade[key].abs() > 0.05 && jade[key].abs() <= 1.);
+        }
+        for key in PROPORTION_KEYS {
+            assert_eq!(jade[key], willow[key]);
+        }
+        for key in ["hair_style", "outfit", "pose"] {
+            assert_eq!(jade[key], 0.);
+        }
+        assert_eq!(catalog["presets"][6]["scope"], "full");
+        assert_eq!(catalog["presets"][6]["label"], "霁月");
+    }
+    #[test]
     fn v050_actions_are_append_only_and_face_presets_preserve_body_style_and_pose() {
-        assert_eq!(KEYS.len(), 84);
+        assert_eq!(KEYS.len(), 90);
         assert_eq!(&KEYS[..71], &V05_KEYS);
         assert_eq!(&KEYS[..63], &V023_KEYS);
         let catalog = catalog();
@@ -634,8 +752,8 @@ mod tests {
         for id in PRESETS.into_iter().take(3) {
             let full = preset(id).unwrap();
             let face = preset(&format!("{id}_face")).unwrap();
-            assert_eq!(full.len(), 84);
-            assert_eq!(face.len(), 60);
+            assert_eq!(full.len(), 90);
+            assert_eq!(face.len(), 66);
             let appearance: Vec<_> = LOOK_KEYS.iter().map(|k| full[*k]).collect();
             assert!(appearance.iter().all(|v| (-1.0..=1.0).contains(v)));
             assert!(!appearances.contains(&appearance));

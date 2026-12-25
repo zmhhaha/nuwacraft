@@ -9,6 +9,8 @@ const MANIFEST: &str = include_str!("../docs/makehuman-sources.json");
 mod embedded;
 #[path = "proportions.rs"]
 mod proportions;
+#[path = "sculpt.rs"]
+mod sculpt;
 use embedded::{FILES, MANIFEST_DIGEST, MORPHS};
 const COMMIT: &str = "a8bc2d54ff0ac92e78ff71431b1023eda42bf482";
 type Point = [f64; 3];
@@ -533,6 +535,7 @@ impl Pack {
             }
         }
         proportions::apply(&self.base, &mut p, self.ground, values);
+        sculpt::apply(&self.base, &mut p, values);
         Ok(p)
     }
     fn finish(

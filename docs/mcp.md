@@ -1,17 +1,17 @@
 # MCP 工具与角色卡
 
-[返回首页](../README.md) · [v1.1.0 接口说明](v1.1.md) · [v1.0.0 已实现](v1.0.md)
+[返回首页](../README.md) · [v1.2.0 说明](v1.2.md) · [v1.1.0 接口说明](v1.1.md) · [v1.0.0 已实现](v1.0.md)
 
-v1.1.0 提供 15 个工具和 84 个角色参数。使用 `nuwacraft mcp` 启动本地服务，内置资产包为 `mh-reference`。助手将人物描述整理为 `traits`，服务按固定词表映射到滑块。参阅[完整词表、候选图和尺寸实测](v1.1.md)。
+v1.2.0 保持 15 个 MCP 工具，将角色参数扩至 90 项。使用 `nuwacraft mcp` 启动本地服务，内置资产包为 `mh-reference`。助手将人物描述整理为 `traits`，服务按固定词表映射到滑块。参阅[v1.2.0 说明](v1.2.md)及[v1.1.0 词表、候选图和尺寸实测](v1.1.md)。
 
 ## 选角与拟合
 
 | 工具 | 参数与结果 |
 | --- | --- |
-| `search_parameters` | 可选 `query`、`group`、`limit`。按中文标签、别名或英文名查找，默认最多 12 项，上限 84 |
-| `generate_variants` | 返回 2 至 9 个独立角色和编号图。默认 `count=9`、`seed=0`、`strength=0.8`、`scope=face`。第一格复制当前角色 |
+| `search_parameters` | 可选 `query`、`group`、`limit`。按中文标签、别名或英文名查找，默认最多 12 项，上限 90 |
+| `generate_variants` | 返回 2 至 9 个独立角色和编号图。默认 `count=9`、`seed=0`、`strength=0.8`、`scope=face`。第一格复制当前角色；脸部候选包含六项面部轴 |
 | `compare_characters` | 当前角色排第一位，`others` 传入另外 1 至 8 个角色的引用。返回编号对照图与相对第一位的差异键 |
-| `blend_characters` | `other` 指定第二人，`amount` 从 0 到 1，默认 0.5。新角色继承第一人的服装、发型、表情、锁定项、身高和姿势 |
+| `blend_characters` | `other` 指定第二人，`amount` 从 0 到 1，默认 0.5。新角色继承第一人的服装、发型、表情、锁定项、身高和姿势；脸部混合包含六项面部轴 |
 | `measure_character` | 返回中立尺寸。可选 `targets_cm` 传肩宽、胸腰臀围的目标值，返回建议值和残差 |
 | `evaluate_character` | 返回当前姿势的足部接地、画框、骨架、表面质心、衣物锚点和相应提示 |
 | `solve_pose` | `targets` 传手腕或脚踝的世界坐标。返回近似的预设动作、镜向、进度、预览和定位误差 |
@@ -46,7 +46,7 @@ v1.1.0 提供 15 个工具和 84 个角色参数。使用 `nuwacraft mcp` 启动
 | `create_character` | `pack_id`、`name`，可选 `preset`、`traits`、`values` | 新实例的 `character_id`、`revision = 1`、完整参数与测量值 |
 | `get_character` | `character_id` | 当前版本、资产包、参数、锁定项和测量值 |
 | `edit_character` | `character_id`、`if_revision`，另传 `preset`、`traits`、`values`、`locked` 中至少一种 | 原子提交，返回当前版本、修改前后值及测量值 |
-| `preview_character` | `character_id`、`revision`、`framing` | 一张四格 PNG、相机标识、实际渲染的版本及测量值 |
+| `preview_character` | `character_id`、`revision`、`framing`（`body`、`head` 或 `clay`） | 标准四视图，或 1536×1024 灰模六视图 PNG；返回相机标识、实际渲染版本及测量值 |
 | `save_character` | `character_id`、`revision` | 新建本地 JSON 角色卡并返回持久 `card_id` |
 | `load_character` | `card_id` | 从卡片建立一个新实例，版本从 1 开始 |
 | `export_character` | `character_id`、`revision`、`format`，可选 `sequence` | `format` 为 `glb`，序列为 1 至 8 个 1 至 8 的整数，返回文件 URI、字节数及来源版本 |
@@ -55,7 +55,7 @@ v1.1.0 提供 15 个工具和 84 个角色参数。使用 `nuwacraft mcp` 启动
 
 ## 参数与角色预设
 
-`list_parameters` 返回 84 个参数的范围、单位、默认值、推荐取景和预设内容。姿势 `pose` 取 0 到 8：中立、抬臂、屈肘、提膝、弓步冲拳、金鸡独立、侧踢、马步、空势；`pose_amount` 为 0 到 1，默认 1。`outfit` 为 0 到 2，支持青色素模、交领练功服和短打。表情参数包括眨眼、张嘴、微笑和眉形情绪。创建和编辑依次应用 `preset`、`traits`、`values`。可单独提交预设或语义特征。锁定项与预设冲突时整次拒绝。参数目录也可在离线工坊操作。
+`list_parameters` 返回 90 个参数的范围、单位、默认值、推荐取景和预设内容。新增六轴为 `orbital_rim`、`malar_arch`、`cheek_hollow`、`jaw_angle`、`chin_taper`、`nasal_root`，范围均为 −1 至 1；`face_shape` 语义选项也会映射到这些面部轴。姿势 `pose` 取 0 到 8：中立、抬臂、屈肘、提膝、弓步冲拳、金鸡独立、侧踢、马步、空势；`pose_amount` 为 0 到 1，默认 1。`outfit` 为 0 到 2，支持青色素模、交领练功服和短打。表情参数包括眨眼、张嘴、微笑和眉形情绪。创建和编辑依次应用 `preset`、`traits`、`values`。可单独提交预设或语义特征。锁定项与预设冲突时整次拒绝。参数目录也可在离线工坊操作。
 
 `preset_mode` 支持 `full`、`names`、`none`。不分组默认返回完整预设，分组默认省略预设数值。
 
@@ -131,9 +131,12 @@ CLI 可用 `nuwacraft sequence DIR 4,7,6 --preset willow` 导出同类序列；`
 - 版本不匹配时返回 `revision_conflict` 和当前版本。助手先重新读取再决定是否提交。旧的预览或导出请求不会悄悄改用新版本。
 - 参数超出资产范围、参数锁定、缺少资产或几何无效等业务错误返回 `isError: true`，包含错误码、字段及恢复提示。失败时不改变角色或产生半份文件。未知工具等协议问题按 JSON-RPC 报错。
 
+## 面部灰模检查
+
+`preview_character` 的 `framing` 可设为 `clay`。返回 1536×1024 PNG，固定排布正面、45°、90°、−45°、低头和抬头六视图；统一中立灰模并重置发型、衣着、表情和视线表现，便于观察面部形体。它不修改角色状态。CLI 可用 `nuwacraft sculpt DIR --preset jade` 输出 `clay.png`。`jade` 的显示名为“霁月”；没有 `jade_face` 预设。
 ## 角色卡
 
-v1.0.0 写入 `schema_version=7`、`evaluator_version="1.0.0"` 和完整的 84 项参数。读取 schema 1 至 6 的兼容角色卡时，补齐新增参数的默认值并返回迁移说明；原文件保持不变。姿势默认进度为 1，因此旧卡缺少 `pose_amount` 时会采用完整动作进度，其姿势仍为中立。
+v1.2.0 写入 `schema_version=8`、`evaluator_version="1.2.0"` 和完整的 90 项参数。可迁移 schema 1 至 7 的已知旧卡；新增六轴设为 0，旧参数值与锁定项保留，载入时返回迁移说明且不改写源卡。保存迁移后的角色会生成新 schema 8 卡。v1.0.0 的 schema 7 / evaluator 1.0.0 格式仍作为迁移来源。姿势默认进度为 1，因此旧卡缺少 `pose_amount` 时会采用完整动作进度，其姿势仍为中立。
 
 下面是一个旧版迁移输入示意卡片，`asset_pack.digest` 是占位符，实际保存时由服务写入清单的完整 SHA-256 摘要。卡片只保存可重建人物的输入，派生网格和测量结果在加载时重新求值。
 

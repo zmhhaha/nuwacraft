@@ -26,12 +26,13 @@ const GROUPS: &[Group] = &[
         ("short",&[-44,-54]), ("balanced",&[0,0]), ("long",&[46,63]),
     ]),
     ("face_shape", &["face_shape","face_width","cheeks","cheekbones","cheek_volume",
-                     "cheek_height","temple","jaw_width","chin_height","chin_depth"], &[
-        ("oval",    &[-77,-35, 12, 17,  9, 11, -9,-27, 26,  8]),
-        ("round",   &[-18, 48, 68, -7, 38,  2, 14,  5,-49,-19]),
-        ("square",  &[ 61, 33,-13, 22,  4, -9, 18, 51, -5,  6]),
-        ("heart",   &[-29, 10, 22, 26, 15, 24, 34,-58,-18, 14]),
-        ("diamond", &[  5,-12,-39, 68,-18, 37,-34,-38, 32, 26]),
+                     "cheek_height","temple","jaw_width","chin_height","chin_depth",
+                     "orbital_rim","malar_arch","cheek_hollow","jaw_angle","chin_taper","nasal_root"], &[
+        ("oval",    &[-77,-35, 12, 17,  9, 11, -9,-27, 26,  8,   16, 19,  6,-24, 19, -6]),
+        ("round",   &[-18, 48, 68, -7, 38,  2, 14,  5,-49,-19,  -21,-11,-43,-11,-19,-26]),
+        ("square",  &[ 61, 33,-13, 22,  4, -9, 18, 51, -5,  6,   36, 28, 17, 51,-38, 21]),
+        ("heart",   &[-29, 10, 22, 26, 15, 24, 34,-58,-18, 14,    8, 15, -9,-28, 36,  9]),
+        ("diamond", &[  5,-12,-39, 68,-18, 37,-34,-38, 32, 26,   23, 48, 29, -8, 21, 20]),
     ]),
     ("eyes", &["eye_size","eye_opening","eye_inner","eye_outer","eyelid_height",
                "eyelid_curve","brow_height","brow_angle","brow_depth"], &[
@@ -227,7 +228,8 @@ mod tests {
                     .all(|k| params::PROPORTION_KEYS.contains(&k.as_str())
                         || params::KEYS[10..13].contains(&k.as_str())));
                 assert!(face.keys().all(|k| params::KEYS[..9].contains(&k.as_str())
-                    || params::KEYS[13..50].contains(&k.as_str())));
+                    || params::KEYS[13..50].contains(&k.as_str())
+                    || params::SCULPT_KEYS.contains(&k.as_str())));
                 let both = variant(&base, "both", i, seed, 1.);
                 assert_eq!(both, face.into_iter().chain(body).collect());
                 assert!(both.iter().all(|(k, v)| *v != base[k] && v.abs() <= 1.));

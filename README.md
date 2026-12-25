@@ -6,7 +6,13 @@
 
 NuwaCraft 是一个可离线运行的 Rust 三维捏人工具。你可以用浏览器、命令行或原生 [MCP](https://modelcontextprotocol.io/) 调整同一张角色卡，给人物换装、摆武术动作，导出带骨骼的 GLB。核心功能无需 Blender、Unity 或 Python。
 
-**v1.1.0** 提供 15 个原生 MCP 工具和 84 项可编辑参数。助手可以把描述整理成体型、五官等 10 类特征，生成带编号的候选图，混合两个角色的脸或身形，再按厘米核对目标。角色卡仍可在离线工坊中编辑。
+**v1.2.0** 提供 90 个可编辑参数和 15 个原生 MCP 工具。新增霁月预设、六个面部形变滑块与无发灰模检查。打开工坊，从脸型面板试着改变眉眶、外颧弓、颊下、下颌角、颏部和山根。
+
+![仅调整六个精雕参数的四种轮廓](docs/heads12.png)
+
+[霁月灰模六视图](docs/clay12.png) · [设计与验收](docs/v1.2.md) · [霁月角色卡](docs/samples/jade.json)
+
+助手可以把描述整理成体型、五官等 10 类特征，生成带编号的候选图，混合两个角色的脸或身形，再按厘米核对目标。
 
 ![青岑的四位候选，半侧脸与冲拳对照](docs/selection11.png)
 
@@ -22,13 +28,14 @@ NuwaCraft 是一个可离线运行的 Rust 三维捏人工具。你可以用浏�
 
 ```powershell
 cargo build --release --locked
+./target/release/nuwacraft.exe sculpt output/jade --preset jade
 ./target/release/nuwacraft.exe render output/sample --preset willow pose=4 outfit=1
 ./target/release/nuwacraft.exe sequence output/flow 4,5,6,7,8 --preset willow hair_style=4
 ./target/release/nuwacraft.exe catalog
 ./target/release/nuwacraft.exe demo NuwaCraft.html
 ```
 
-- 双击生成的 `NuwaCraft.html` 进入离线工坊。在「动作」里点「播放一轮」。打开「动作编排」可加入当前式或选择「示例三式」，再点「播放编排」或「导出编排 GLB」。在「神采」里拖动圆点改变视线，点「回中」恢复正视。左右拖动观察轮廓，切换面部与全身，点「设为对照」保留当前外观，编辑后按住「按住对照」查看原样。勾选「只换脸」后再选预设，可保持现有身体参数。页面内嵌真实网格，无需网络或服务进程。
+- 双击生成的 `NuwaCraft.html` 进入离线工坊。默认进入「霁月」灰模。点「看上色」切换材质，点「低头」「抬头」临时检查轮廓。在「动作」里点「播放一轮」。打开「动作编排」可加入当前式或选择「示例三式」，再点「播放编排」或「导出编排 GLB」。在「神采」里拖动圆点改变视线，点「回中」恢复正视。左右拖动观察轮廓，切换面部与全身，点「设为对照」保留当前外观，编辑后按住「按住对照」查看原样。勾选「只换脸」后再选预设，可保持现有身体参数。页面内嵌真实网格，无需网络或服务进程。
 - `render` 输出全身和头部四视图 `body.png`、`head.png` 以及 `model.glb`。动作和进度均非零时，GLB 同时带有选定定格和一段骨骼动画。可用 `--preset`、`--card` 或 `--values` 指定参数，也可继续使用旧版的 `render output/sample 0.5 -0.5`。重复输出会更新对应文件。
 - 身高范围为 145 到 192 厘米。发型使用整数 0 到 4。动作取 0 到 8，服装取 0 到 2。完整范围见[参数、预设与验收记录](docs/v1.0.md)。
 - Linux 和 macOS 构建后使用 `./target/release/nuwacraft`。本次验收平台为 Windows x64。
@@ -63,7 +70,7 @@ python tests/acceptance.py target/release/nuwacraft.exe
 node tests/studio.cjs target/release/nuwacraft.exe
 ```
 
-第二项用 Python 标准库测试 MCP，第三项用 Node.js 20+ 对照编辑器与 Rust 的位置、法线和颜色。详见 [v1.1 验收记录](docs/v1.1.md)。
+第二项用 Python 标准库测试 MCP，第三项用 Node.js 20+ 对照编辑器与 Rust 的位置、法线和颜色。详见 [v1.2 验收记录](docs/v1.2.md)。
 
 ## 设计文档
 

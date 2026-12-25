@@ -11,16 +11,17 @@ use std::{
     path::{Path, PathBuf},
 };
 
-const USAGE: &str = "NuwaCraft 1.1.0
+const USAGE: &str = "NuwaCraft 1.2.0
   nuwacraft mcp [--data-dir DIR]                    Start the offline MCP server (default)
   nuwacraft render DIR [SHOULDER NOSE]              Write body.png, head.png, model.glb
+  nuwacraft sculpt DIR --preset jade                Inspect a hairless head in six views (clay.png)
   nuwacraft demo FILE.html                          Build the offline character studio
   nuwacraft catalog                                 List parameters and presets as JSON
   nuwacraft render DIR --card FILE.json [key=value ...]
   nuwacraft render DIR --preset willow [key=value ...]
   nuwacraft sequence DIR 4,7,6 --preset willow       Export a sequence of full poses
   nuwacraft render DIR --values height_cm=175 jaw_width=0.4
-Use willow, ember, stone or their _face variants. Hair styles 0..4: bald, side part, bun, crop, ponytail.
+Use jade, willow, ember, stone or the original three _face variants. Hair styles 0..4: bald, side part, bun, crop, ponytail.
 Pose 0..8: rest, raise arm, bend elbow, knee lift, punch, crane, side kick, horse stance, empty stance.
 Outfit 0..2: studio, robe, training. See list_parameters for ranges.";
 
@@ -57,7 +58,9 @@ fn run() -> Result<(), String> {
             println!("{}", params::catalog());
             Ok(())
         }
-        ["render", folder, tail @ ..] | ["sequence", folder, tail @ ..] => {
+        ["sculpt", folder, tail @ ..]
+        | ["render", folder, tail @ ..]
+        | ["sequence", folder, tail @ ..] => {
             let (sequence, tail) = if args[0] == "sequence" {
                 let (list, tail) = tail.split_first().ok_or(USAGE)?;
                 let ids = list
@@ -120,6 +123,13 @@ fn run() -> Result<(), String> {
                 values.insert("pose_amount".into(), 1.);
             }
             let mesh = pack.shape(&values)?;
+            if args[0] == "sculpt" {
+                let folder = Path::new(folder);
+                fs::create_dir_all(folder).map_err(|e| e.to_string())?;
+                fs::write(folder.join("clay.png"), render::png(&mesh, "clay")?)
+                    .map_err(|e| e.to_string())?;
+                return Ok(());
+            }
             let bytes = match sequence {
                 Some(ids) => glb::sequence(&mesh, &ids)?,
                 None => glb::export(&mesh),

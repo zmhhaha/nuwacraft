@@ -35,7 +35,7 @@ fn output(parameters: bool) -> Value {
 }
 
 // Axis names are validated from the same catalogue used by the editor. Group
-// identical ranges in the wire schema to avoid repeating 84 full definitions.
+// identical ranges in the wire schema to avoid repeating the full catalogue.
 fn wire_values() -> Value {
     let mut groups = std::collections::BTreeMap::<String, Vec<&str>>::new();
     let schema = values();
@@ -97,7 +97,7 @@ pub fn list() -> &'static Value {
     LIST.get_or_init(||{
     let specs=[
         ("list_parameters","Full catalogue. Filter by group for preset summaries, or use search_parameters for short results.",object(json!({"pack_id":identifier(),"group":group(),"preset_mode":{"type":"string","enum":["full","names","none"]}}),&[])),
-        ("search_parameters","Compact slider lookup by Chinese label, English key or group. Returns up to 12 by default.",object(json!({"query":{"type":"string","minLength":1,"maxLength":80},"group":group(),"limit":{"type":"integer","minimum":1,"maximum":84}}),&[])),
+        ("search_parameters","Compact slider lookup by Chinese label, English key or group. Returns up to 12 by default.",object(json!({"query":{"type":"string","minLength":1,"maxLength":80},"group":group(),"limit":{"type":"integer","minimum":1,"maximum":params::KEYS.len()}}),&[])),
         ("create_character","Create from defaults, optional preset, semantic traits, then absolute values in that priority order.",object(json!({"pack_id":identifier(),"name":{"type":"string","minLength":1,"maxLength":80},"preset":preset(),"traits":nuwacraft::traits::schema(),"values":wire_values()}),&["pack_id","name"])),
         ("get_character","Read the current character revision, parameters, locks and measurements.",object(json!({"character_id":identifier()}),&["character_id"])),
         ("edit_character","Atomic preset, traits, then values. Unlock parameters in a separate edit before changing them.",object(json!({"character_id":identifier(),"if_revision":revision(),"preset":preset(),"values":wire_values(),"traits":nuwacraft::traits::schema(),"locked":{"type":"array","items":{"type":"string","enum":params::KEYS.as_slice()},"uniqueItems":true,"maxItems":params::KEYS.len()}}),&["character_id","if_revision"])),
@@ -107,7 +107,7 @@ pub fn list() -> &'static Value {
         ("measure_character","Neutral mesh measurements in cm. Optional targets_cm returns proposed values and remaining errors without editing.",actor(json!({"targets_cm":sizes()}),&[])),
         ("evaluate_character","Read geometry warnings, foot contacts, framing, stability and clothing proxies for the current pose.",actor(json!({}),&[])),
         ("solve_pose","Find closest preset, mirror and progress for wrists/ankles in world metres (+Y up, +Z front, character sides). Returns a proposed patch, residual and image without editing.",actor(json!({"targets":{"type":"array","minItems":1,"maxItems":4,"items":target()}}),&["targets"])),
-        ("preview_character","Render fixed body or head four-view PNG images of the requested current revision.",object(json!({"character_id":identifier(),"revision":revision(),"framing":{"type":"string","enum":["body","head"]}}),&["character_id","revision","framing"])),
+        ("preview_character","Four-view body/head PNG, or clay for six hairless monochrome head views with standardized pose and expression. Does not edit the actor.",object(json!({"character_id":identifier(),"revision":revision(),"framing":{"type":"string","enum":["body","head","clay"]}}),&["character_id","revision","framing"])),
         ("save_character","Save the requested current revision as a new persistent local character card.",object(json!({"character_id":identifier(),"revision":revision()}),&["character_id","revision"])),
         ("load_character","Create a new character instance from a persistent local card, starting at revision one.",object(json!({"card_id":identifier()}),&["card_id"])),
         ("export_character","Export the requested current revision as a self-contained GLB with skeleton, pose and camera metadata. Optional sequence plays 1 to 8 full poses in order, returning to rest between them.",object(json!({"character_id":identifier(),"revision":revision(),"format":{"type":"string","enum":["glb"]},"sequence":{"type":"array","minItems":1,"maxItems":8,"items":{"type":"integer","minimum":1,"maximum":8}}}),&["character_id","revision","format"])),
@@ -454,6 +454,6 @@ mod tests {
                 }
             }
         }
-        assert_eq!(keys.len(), 84);
+        assert_eq!(keys.len(), params::KEYS.len());
     }
 }

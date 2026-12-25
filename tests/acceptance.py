@@ -23,6 +23,7 @@ V023_KEYS = "hair_style hair_volume hair_color skin_softness".split()
 ACTION_KEYS = "blink jaw_open smile brow_mood pose pose_amount outfit cloth_color".split()
 BODY_KEYS = "neck_width chest_width waist_width hip_width arm_girth thigh_girth calf_girth torso_depth".split()
 DIRECTION_KEYS = "pose_mirror head_yaw head_pitch hand_left hand_right".split()
+V12_KEYS = "orbital_rim malar_arch cheek_hollow jaw_angle chin_taper nasal_root".split()
 PACK_DIGEST = "cc06e51f227b2d5dd06f66806dcbf3314bfd49536348849e3c3f3b4b80124a02"
 
 
@@ -154,7 +155,8 @@ class Acceptance(unittest.TestCase):
         old_keys = set().union(*groups.values())
         self.assertEqual(len(old_keys), 50)
         groups["body"].update(BODY_KEYS)
-        all_keys = old_keys | set(NEW_KEYS) | set(V023_KEYS) | set(ACTION_KEYS) | set(BODY_KEYS) | set(DIRECTION_KEYS)
+        groups["face"].update(V12_KEYS)
+        all_keys = old_keys | set(NEW_KEYS) | set(V023_KEYS) | set(ACTION_KEYS) | set(BODY_KEYS) | set(DIRECTION_KEYS) | set(V12_KEYS)
         with tempfile.TemporaryDirectory(prefix="nuwacraft-v021-") as tmp:
             root = pathlib.Path(tmp).resolve()
             client = Client(BINARY, root)
@@ -162,8 +164,11 @@ class Acceptance(unittest.TestCase):
                 listing = client.ok("list_parameters", pack_id="mh-reference")
                 all_params = {p["name"]: p for p in listing["parameters"]}
                 self.assertEqual(set(all_params), all_keys)
-                self.assertEqual([p["name"] for p in listing["parameters"]], OLD_KEYS + NEW_KEYS + V023_KEYS + ACTION_KEYS + BODY_KEYS + DIRECTION_KEYS)
+                self.assertEqual([p["name"] for p in listing["parameters"]], OLD_KEYS + NEW_KEYS + V023_KEYS + ACTION_KEYS + BODY_KEYS + DIRECTION_KEYS + V12_KEYS)
                 self.assertEqual(listing["digest"], PACK_DIGEST)
+                for key in V12_KEYS:
+                    p = all_params[key]
+                    self.assertEqual((p["group"], p["min"], p["max"], p["default"]), ("face", -1, 1, 0), key)
                 for key in NEW_KEYS:
                     p = all_params[key]
                     self.assertEqual((p["min"], p["max"], p["default"]), (-1, 1, 0), key)
@@ -219,11 +224,21 @@ class Acceptance(unittest.TestCase):
                                         self.assertAlmostEqual(a, b, delta=1e-6, msg=key)
                             edit({key: info["default"]})
 
+                combo = dict(zip(V12_KEYS, (0.7, -0.5, 0.6, -0.4, 0.8, -0.3)))
+                edit(combo)
+                self.assertNotEqual(positions(), neutral)
+                locked = client.ok("edit_character", character_id=cid, if_revision=get()["revision"], values={}, locked=[V12_KEYS[0]])
+                before = get()
+                client.error("edit_character", character_id=cid, if_revision=locked["revision"], values={V12_KEYS[0]: -0.7})
+                self.assertEqual(get(), before)
+                client.ok("edit_character", character_id=cid, if_revision=before["revision"], values={}, locked=[])
+                edit({key: 0 for key in V12_KEYS})
+                self.assertEqual(positions(), neutral)
                 saved = client.ok("save_character", character_id=cid, revision=get()["revision"])
                 cards = root / "cards"
                 card = json.loads((cards / (saved["card_id"] + ".json")).read_bytes())
-                self.assertEqual(card["schema_version"], 7)
-                self.assertEqual(card["evaluator_version"], "1.0.0")
+                self.assertEqual(card["schema_version"], 8)
+                self.assertEqual(card["evaluator_version"], "1.2.0")
                 self.assertEqual(card["asset_pack"]["digest"], PACK_DIGEST)
                 self.assertEqual(set(card["values"]), all_keys)
                 source = pathlib.Path(__file__).resolve().parent.parent / "docs" / "samples" / "card.json"
@@ -242,11 +257,13 @@ class Acceptance(unittest.TestCase):
                 legacy04["values"].update(face_width=0.4, iris_hue=-0.3)
                 legacy05 = dict(card, schema_version=5, evaluator_version="0.2.3", values={k: card["values"][k] for k in OLD_KEYS + NEW_KEYS + V023_KEYS}, locked=["hair_style"])
                 legacy06 = dict(card, schema_version=6, evaluator_version="0.5.0", values={k: card["values"][k] for k in OLD_KEYS + NEW_KEYS + V023_KEYS + ACTION_KEYS}, locked=["pose"])
+                legacy07 = dict(card, schema_version=7, evaluator_version="1.0.0", values={k: v for k, v in card["values"].items() if k not in V12_KEYS}, locked=["face_width"])
+                legacy07["values"].update(face_width=0.4)
                 for bad_key, bad_value in (("hair_style", 4), ("pose", 7)):
                     invalid = dict(legacy06, values=dict(legacy06["values"], **{bad_key: bad_value}))
                     (cards / "invalid-v05.json").write_text(json.dumps(invalid), encoding="utf-8")
                     client.error("load_character", card_id="invalid-v05")
-                for label, old in (("v05", legacy06), ("v01", legacy01), ("v02", legacy02), ("v021", legacy03), ("v022", legacy04), ("v023", legacy05)):
+                for label, old in (("v10", legacy07), ("v05", legacy06), ("v01", legacy01), ("v02", legacy02), ("v021", legacy03), ("v022", legacy04), ("v023", legacy05)):
                     path = cards / (label + ".json")
                     raw = json.dumps(old, ensure_ascii=False).encode("utf-8")
                     path.write_bytes(raw)
@@ -560,6 +577,15 @@ class Acceptance(unittest.TestCase):
                 self.assertEqual(len({tuple(s["values"][k] for k in sorted(parameters))
                                       for s in presets.values()}), 3)
                 self.assertEqual(len({tuple(positions(s["character_id"])) for s in presets.values()}), 3)
+                jade = create(preset="jade")
+                self.assertNotIn(tuple(positions(jade["character_id"])), {tuple(positions(s["character_id"])) for s in presets.values()})
+                client.error("create_character", pack_id="mh-reference", name="invalid", preset="jade_face")
+                jade_key = next(k for k in jade["values"] if jade["values"][k] != neutral["values"][k])
+                locked_jade = edit(neutral["character_id"], {}, locked=[jade_key])
+                before_jade = get(neutral["character_id"])
+                client.error("edit_character", character_id=neutral["character_id"], if_revision=locked_jade["revision"], values={}, preset="jade")
+                self.assertEqual(get(neutral["character_id"]), before_jade)
+                edit(neutral["character_id"], {}, locked=[])
 
                 cid = neutral["character_id"]
                 edit(cid, {"shoulder_width": 0.2, "arm_length": 0.3, "leg_length": -0.3, "height_cm": 170})
@@ -638,8 +664,10 @@ class Acceptance(unittest.TestCase):
         with tempfile.TemporaryDirectory(prefix="nuwacraft-v11-") as tmp:
             client = Client(BINARY, pathlib.Path(tmp).resolve())
             try:
-                self.assertEqual(client.server_info["version"], "1.1.0")
+                self.assertEqual(client.server_info["version"], "1.2.0")
                 catalog = client.ok("list_parameters", pack_id="mh-reference")
+                self.assertEqual([p["id"] for p in catalog["presets"]], ["willow", "ember", "stone", "willow_face", "ember_face", "stone_face", "jade"])
+                self.assertEqual(catalog["frames"], ["body", "head", "clay"])
                 names = {p["name"] for p in catalog["parameters"]}
                 search = client.ok("search_parameters", query="nose", limit=3)
                 self.assertEqual(search["pack_id"], "mh-reference")
@@ -874,11 +902,13 @@ class Acceptance(unittest.TestCase):
                     width, height = struct.unpack(">II", png[16:24])
                     self.assertGreaterEqual(width, 2)
                     self.assertGreaterEqual(height, 2)
+                    if framing == "clay":
+                        self.assertEqual((width, height), (1536, 1024))
                     self.assertEqual(width % 2, 0)
                     self.assertEqual(height % 2, 0)
 
                 for cid in (aid, bid):
-                    for framing in ("body", "head"):
+                    for framing in ("body", "head", "clay"):
                         preview(cid, framing)
                 baseline = export()
                 b_before = get(bid)

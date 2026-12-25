@@ -18,6 +18,9 @@ fn edge(a: [f32; 3], b: [f32; 3], x: f32, y: f32) -> f32 {
 
 /// A stable, orthographic front / three-quarter / side / back contact sheet.
 pub fn png(mesh: &Mesh, framing: &str) -> Result<Vec<u8>, String> {
+    if framing == "clay" {
+        return clay(mesh);
+    }
     encode(
         &render(mesh, framing, &[0, 45, 90, 180], 2)?,
         TILE * 2,
@@ -25,9 +28,36 @@ pub fn png(mesh: &Mesh, framing: &str) -> Result<Vec<u8>, String> {
     )
 }
 
+/// Inspection only. Isolate the actual facial geometry from clothing, color,
+/// eye direction and expression. The bottom row exercises the neck rig.
+fn clay(input: &Mesh) -> Result<Vec<u8>, String> {
+    let mut model = input.clone();
+    model.look = crate::appearance::Look::default();
+    let w = TILE * 3;
+    let mut pixels = render(&model, "clay", &[0, 45, 90], 3)?;
+    pixels.resize(w * TILE * 2 * 3, 0);
+    for (column, (angle, pitch)) in [(-45, 0.), (20, 0.58), (20, -0.58)].into_iter().enumerate() {
+        model.look.head_pitch = pitch;
+        let tile = render(&model, "clay", &[angle], 1)?;
+        for row in 0..TILE {
+            let offset = ((row + TILE) * w + column * TILE) * 3;
+            pixels[offset..offset + TILE * 3]
+                .copy_from_slice(&tile[row * TILE * 3..(row + 1) * TILE * 3]);
+        }
+    }
+    for (i, pixel) in pixels.chunks_exact_mut(3).enumerate() {
+        let (x, y) = (i % w, i / w);
+        if x == TILE || x == TILE * 2 || y == TILE {
+            pixel.copy_from_slice(&[209, 208, 204]);
+        }
+    }
+    encode(&pixels, w, 2 * TILE)
+}
+
 fn render(mesh: &Mesh, framing: &str, angles: &[i32], columns: usize) -> Result<Vec<u8>, String> {
-    if framing != "body" && framing != "head" {
-        return Err("framing must be body or head".into());
+    let clay = framing == "clay";
+    if !clay && framing != "body" && framing != "head" {
+        return Err("framing must be body, head or clay".into());
     }
     if mesh.positions.is_empty() {
         return Err("cannot preview an empty mesh".into());
@@ -45,20 +75,28 @@ fn render(mesh: &Mesh, framing: &str, angles: &[i32], columns: usize) -> Result<
     {
         return Err("Invalid topology or normal count".into());
     }
-    let head = framing == "head";
+    let head = framing == "head" || clay;
     let scene = crate::scene::Scene::new(mesh, false);
     let eye_start = scene.start("eyes");
     let hair_start = scene.start("hair");
     let garment_start = scene.start("garment");
     let mesh = scene.posed();
     let crown = mesh.positions[881];
-    let (center_y, span) = if head {
+    let pitch = (mesh.look.head_pitch * 35.).to_radians();
+    let (center_y, span) = if clay {
+        (
+            crown[1] - (0.121 * pitch.cos() - 0.008 * pitch.sin()) * mesh.scale as f32,
+            0.303 * mesh.scale as f32,
+        )
+    } else if head {
         (crown[1] - 0.122 * mesh.scale as f32, 0.44)
     } else {
         (1.02, 2.4)
     };
     let center_x = if head { crown[0] } else { 0. };
-    let center_z = if head {
+    let center_z = if clay {
+        crown[2] - (0.008 * pitch.cos() + 0.121 * pitch.sin()) * mesh.scale as f32
+    } else if head {
         crown[2] - 0.0196 * mesh.scale as f32
     } else {
         0.
@@ -88,7 +126,11 @@ fn render(mesh: &Mesh, framing: &str, angles: &[i32], columns: usize) -> Result<
             .iter()
             .map(|n| unit([c * n[0] - s * n[2], n[1], s * n[0] + c * n[2]]))
             .collect();
-        let key = unit([-0.48, 0.62, 0.62]);
+        let key = if clay {
+            unit([-0.58, 0.74, 0.48])
+        } else {
+            unit([-0.48, 0.62, 0.62])
+        };
         let fill = unit([0.69, 0.12, 0.71]);
         let half = unit([key[0], key[1], key[2] + 1.0]);
         for tri in &mesh.triangles {
@@ -133,6 +175,19 @@ fn render(mesh: &Mesh, framing: &str, angles: &[i32], columns: usize) -> Result<
                     ]);
                     let diffuse = dot(n, key).max(0.0);
                     let soft = dot(n, fill).max(0.0);
+                    if clay {
+                        let edge = (1.0 - n[2].abs()).powi(3);
+                        let diffuse = ((dot(n, key) + 0.21) / 1.21).max(0.);
+                        let gloss = dot(n, half).max(0.).powi(17);
+                        let light = 0.28
+                            + 0.47 * diffuse
+                            + 0.115 * soft
+                            + 0.026 * n[1]
+                            + 0.12 * edge
+                            + 0.082 * gloss;
+                        shade[i] = [light * 1.025, light * 1.005, light * 0.972];
+                        continue;
+                    }
                     let pigment: [f32; 3] = std::array::from_fn(|k| {
                         albedo_a[k] * u + albedo_b[k] * v + albedo_c[k] * w
                     });
@@ -197,11 +252,16 @@ fn render(mesh: &Mesh, framing: &str, angles: &[i32], columns: usize) -> Result<
                             }
                         }
                     }
-                    let ambient = 1.0 - 0.025 * ao;
+                    let ambient = 1.0 - (if clay { 0.047 } else { 0.025 }) * ao;
                     rgb[i] = shade[i].map(|v| (v * ambient).clamp(0.0, 1.0));
                 } else {
                     let nx = (x as f32 / W as f32 - 0.5) * 2.0;
                     let ny = (y as f32 / W as f32 - 0.5) * 2.0;
+                    if clay {
+                        let paper = 0.952 - 0.026 * (nx * nx + ny * ny) - 0.022 * ny;
+                        rgb[i] = [paper, paper - 0.002, paper - 0.013];
+                        continue;
+                    }
                     let vignette = (nx * nx + ny * ny) * 0.012;
                     let floor = (center_y * scale + W as f32 * 0.5) / W as f32;
                     let shadow = if head {
