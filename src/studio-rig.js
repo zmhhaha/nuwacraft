@@ -1,7 +1,7 @@
 // World-space bind-to-pose transforms, sharing the Rust CC0 skeleton/weights.
 // positions is the original 13,380-point neutral body; source contains all
 // 19,158 deformed OBJ points, so helper-based joint placement stays exact.
-function solveRig(positions, pose, amount, data, source) {
+function solveRig(positions, pose, amount, data, source, values={}) {
   const add=(a,b)=>a.map((x,i)=>x+b[i]),sub=(a,b)=>a.map((x,i)=>x-b[i]);
   const mul=(a,s)=>a.map(x=>x*s),dot=(a,b)=>a[0]*b[0]+a[1]*b[1]+a[2]*b[2];
   const cross=(a,b)=>[a[1]*b[2]-a[2]*b[1],a[2]*b[0]-a[0]*b[2],a[0]*b[1]-a[1]*b[0]];
@@ -44,14 +44,20 @@ function solveRig(positions, pose, amount, data, source) {
   const joints=new Uint16Array(data.joints),weights=new Float32Array(data.weights),head=indices.get('head');
   const rig={bones,joints,weights,head};
   amount=Number.isFinite(amount)?clamp(amount,0,1):1;
-  if(pose===0||pose>6||amount===0)return rig;
+  pose=pose>=0&&pose<=8?pose:0;
+  amount=pose===0?0:amount;amount=amount*amount*(3-2*amount);
+  const mirror=Number(values.pose_mirror)===1?-1:1;
+  const control=x=>Number.isFinite(Number(x))?clamp(Number(x),-1,1):0;
+  const extraYaw=control(values.head_yaw)*55,extraPitch=control(values.head_pitch)*35;
+  if(amount===0&&extraYaw===0&&extraPitch===0&&control(values.hand_left)===0&&control(values.hand_right)===0)return rig;
   const index=name=>indices.get(name),get=name=>rest[index(name)];
   const root=get('root'),neck=get('neck01'),mid=mul(add(get('upperleg01.L'),get('upperleg01.R')),.5);
   let top=-Infinity,bottom=Infinity;
   for(let i=1;i<positions.length;i+=3){top=Math.max(top,positions[i]);bottom=Math.min(bottom,positions[i]);}
   const h=top-bottom;
-  const config=pose===4?[-.045,.77,-8,15,21,25]:pose===5?[-.068,.985,3,16,8,22]:pose===6?[-.096,.98,25,7,-5,24]:pose===3?[-.055,.985,0,0,0,0]:[0,1,0,0,0,0];
-  const [offset,lower,lean,yaw,hipYaw,headYaw]=config;
+  const config=pose===7?[0,.76,0,-10,0,-18]:pose===8?[-.055,.84,-3,24,12,38]:pose===4?[-.045,.77,-8,15,21,25]:pose===5?[-.068,.985,3,16,8,22]:pose===6?[-.096,.98,25,7,-5,24]:pose===3?[-.055,.985,0,0,0,0]:[0,1,0,0,0,0];
+  const [rawOffset,lower,rawLean,rawYaw,rawHipYaw,rawHeadYaw]=config;
+  const [offset,lean,yaw,hipYaw,headYaw]=[rawOffset,rawLean,rawYaw,rawHipYaw,rawHeadYaw].map(x=>x*mirror);
   const center=mix(mid,[mid[0]+offset*h,mid[1]*lower,mid[2]],amount);
   const bodyQ=slerp(ID,qm(axis([0,0,1],lean),axis([0,1,0],yaw)),amount),hipQ=axis([0,1,0],hipYaw*amount);
   const qroot=add(center,qr(hipQ,sub(root,mid))),torso=v=>add(qroot,qr(bodyQ,sub(v,root))),qneck=torso(neck);
@@ -67,12 +73,18 @@ function solveRig(positions, pose, amount, data, source) {
     if(len(normal)<1e-6)normal=cross(line,[1,0,0]);
     return add(start,add(mul(line,along),mul(unit(normal),Math.sqrt(Math.max(0,a*a-along*along)))));
   };
-  for(const [side,sign] of [['.L',1],['.R',-1]]){
+  for(const [side,bodySign] of [['.L',1],['.R',-1]]){
+    const sign=bodySign*mirror;
     const left=sign>0,sh=get('upperarm01'+side),el=get('lowerarm01'+side),wr=get('wrist'+side);
     const hip=get('upperleg01'+side),knee=get('lowerleg01'+side),ankle=get('foot'+side);
     const foot=sub(tails[index('foot'+side)],ankle);
     let upper,lower,hand;
-    if(pose===1){upper=[sign*.84,.53,.10];lower=[sign*.72,.69,.10];hand=[sign*.70,.70,.10];}
+    if(pose===0){upper=sub(el,sh);lower=sub(wr,el);hand=sub(get('finger3-1'+side),wr);}
+    else if(pose===7&&left){upper=[.58,.50,.64];lower=[-.36,.84,.42];hand=[-.18,.94,.28];}
+    else if(pose===7){upper=[-.52,-.20,.83];lower=[.14,.08,.99];hand=[.12,.06,.99];}
+    else if(pose===8&&left){upper=[.70,.57,.42];lower=[.28,.91,.30];hand=[.04,.98,.20];}
+    else if(pose===8){upper=[-.61,-.68,.40];lower=[.42,-.78,.46];hand=[.64,-.54,.55];}
+    else if(pose===1){upper=[sign*.84,.53,.10];lower=[sign*.72,.69,.10];hand=[sign*.70,.70,.10];}
     else if(pose===2){upper=[sign*.65,-.74,.17];lower=[sign*.10,.91,.40];hand=[sign*.12,.96,.20];}
     else if(pose===3){upper=[sign*.63,-.65,.30];lower=[-sign*.12,.90,.30];hand=[sign*.10,.96,.20];}
     else if(pose===4&&left){upper=[1,.02,.16];lower=[1,.09,.11];hand=[1,.05,.08];}
@@ -81,9 +93,10 @@ function solveRig(positions, pose, amount, data, source) {
     else if(pose===5){upper=[-.70,-.68,.14];lower=[-.35,-.90,.25];hand=[-1,-.05,.10];}
     else if(left){upper=[.83,-.48,.32];lower=[.30,.88,.42];hand=[.25,.95,.15];}
     else {upper=[-.38,-.90,.20];lower=[.90,.35,.35];hand=[.88,.50,.12];}
+    if(pose!==0){upper[0]*=mirror;lower[0]*=mirror;hand[0]*=mirror;}
     const elevation=Math.asin(unit(upper)[1])-Math.asin(unit(sub(el,sh))[1]);
     const scap=clamp(elevation*180/Math.PI/3,0,30),clav=get('clavicle'+side),clavPos=torso(clav);
-    const scapQ=qm(bodyQ,axis([0,0,1],sign*scap*amount)),qsh=add(clavPos,qr(scapQ,sub(sh,clav)));
+    const scapQ=qm(bodyQ,axis([0,0,1],bodySign*scap*amount)),qsh=add(clavPos,qr(scapQ,sub(sh,clav)));
     for(const stem of ['clavicle','shoulder01']){const name=stem+side;targets.set(name,[add(clavPos,qr(scapQ,sub(get(name),clav))),scapQ]);}
     const qel=add(qsh,direction(qr(bodyQ,sub(el,sh)),mul(unit(upper),len(sub(el,sh))),amount));
     const qwr=add(qel,direction(qr(bodyQ,sub(wr,el)),mul(unit(lower),len(sub(wr,el))),amount));
@@ -96,36 +109,49 @@ function solveRig(positions, pose, amount, data, source) {
     let qknee,qankle,footQ;
     if(left&&[3,5,6].includes(pose)){
       const [thigh,shin,tip]=pose===3?[[.35,.55,.76],[-.20,-.97,-.12],[0,-.65,.76]]:pose===5?[[.82,.38,.55],[-.28,-.96,-.04],[.55,-.75,.35]]:[[.94,.34,.06],[1,.16,.04],[-.12,.98,.15]];
+      thigh[0]*=mirror;shin[0]*=mirror;tip[0]*=mirror;
       qknee=add(qhip,direction(qr(hipQ,sub(knee,hip)),mul(unit(thigh),a),amount));
       qankle=add(qknee,direction(qr(hipQ,sub(ankle,knee)),mul(unit(shin),b),amount));
       footQ=slerp(ID,align(foot,tip),amount);
     }else{
-      const dest=pose===4?(left?[.26*h,ankle[1],.045*h]:[-.43*h,ankle[1],-.065*h]):ankle;
+      const dest=pose===4?(left?[mirror*.26*h,ankle[1],.045*h]:[-mirror*.43*h,ankle[1],-.065*h]):pose===7?[bodySign*.24*h,ankle[1],.015*h]:pose===8&&left?[mirror*.12*h,ankle[1],.17*h]:ankle;
       qankle=mix(ankle,dest,amount);
+      if(pose===8&&left){
+        const pitch=axis([1,0,0],18*amount);
+        qankle[1]=0;
+        for(let j=0;j<positions.length;j+=3){
+          if(positions[j]*bodySign>0&&positions[j+1]<ankle[1]){
+            qankle[1]=Math.max(qankle[1],-qr(pitch,sub(point(positions,j/3),ankle))[1]);
+          }
+        }
+      }
       const reach=(a+b)*.9999,dy=qhip[1]-qankle[1],horizontal=[qankle[0]-qhip[0],0,qankle[2]-qhip[2]];
       const maxH=Math.sqrt(Math.max(1e-8,reach*reach-dy*dy));
       if(len(horizontal)>maxH){const v=mul(unit(horizontal),maxH);qankle[0]=qhip[0]+v[0];qankle[2]=qhip[2]+v[2];}
       const line=unit(sub(ankle,hip)),restPole=unit(sub(sub(knee,hip),mul(line,dot(sub(knee,hip),line))));
-      const authoredPole=pose===4?(left?[1,0,.55]:[.15,0,1]):[.1,0,1];
+      const authoredPole=pose===7?[bodySign*.65,0,1]:pose===8?[bodySign*.25,0,1]:pose===4?(left?[mirror,0,.55]:[mirror*.15,0,1]):[.1,0,1];
       qknee=hinge(qhip,qankle,direction(restPole,unit(authoredPole),amount),a,b);
-      const turn=pose===4?(left?60:-35):0;
-      footQ=axis([0,1,0],turn*amount);
+      const turn=pose===4?mirror*(left?60:-35):pose===7?bodySign*18:pose===8&&left?mirror*12:0;
+      footQ=qm(axis([0,1,0],turn*amount),axis([1,0,0],pose===8&&left?18*amount:0));
     }
     setSegment(['upperleg01','upperleg02'],side,hip,knee,qhip,qknee,hipQ);
     setSegment(['lowerleg01','lowerleg02'],side,knee,ankle,qknee,qankle,hipQ);
     targets.set('foot'+side,[qankle,footQ]);
   }
-  const grip=amount*([2,3,4,6].includes(pose)?1:0);
+  const grip=amount*([2,3,4,6,7].includes(pose)?1:0);
   for(let i=0;i<bones.length;i++){
     const name=bones[i].name,r=rest[i],parent=bones[i].parent;
     let posed,rotation;
     if(name==='root'||name.startsWith('pelvis.')){posed=add(center,qr(hipQ,sub(r,mid)));rotation=hipQ;}
     else if(name.startsWith('spine')||name.startsWith('neck')||name.startsWith('breast.')){posed=torso(r);rotation=bodyQ;}
-    else if(name==='head'){posed=add(qneck,qr(bodyQ,sub(r,neck)));rotation=qm(axis([0,0,1],lean*.25*amount),axis([0,1,0],headYaw*amount));}
+    else if(name==='head'){posed=add(qneck,qr(bodyQ,sub(r,neck)));rotation=qm(axis([0,0,1],lean*.25*amount),qm(axis([0,1,0],headYaw*amount+extraYaw),axis([1,0,0],extraPitch)));}
     else if(targets.has(name)){[posed,rotation]=targets.get(name);}
     else if(parent!==null){posed=transformed(bones[parent],r);rotation=bones[parent].rotation;}
     else {posed=torso(r);rotation=bodyQ;}
-    if(name.startsWith('finger')&&grip>0){
+    const manual=control(name.endsWith('.L')?values.hand_left:values.hand_right);
+    const fingerGrip=manual>=0?grip+(1-grip)*manual:grip*(1+manual);
+    if(name.startsWith('finger')&&(fingerGrip>0||manual<0)){
+      const grip=fingerGrip;
       const side=name.slice(-2),digit=Number(name[6]),phalanx=Number(name[8])-1,wristI=index('wrist'+side),wrist=rest[wristI];
       const long=unit(sub(get('finger3-1'+side),wrist)),idx=get('finger2-1'+side),pinky=get('finger5-1'+side),lateral=unit(sub(idx,pinky));
       const palm=mul(unit(cross(long,lateral)),side==='.L'?1:-1),original=sub(tails[i],r);
@@ -138,6 +164,7 @@ function solveRig(positions, pose, amount, data, source) {
         const curl=axis(cross(long,palm),[68,158,228][phalanx]*grip);
         correction=qm(curl,slerp(ID,align(original,long),grip));
       }
+      if(manual<0)correction=slerp(correction,digit===1?ID:align(original,long),-manual);
       rotation=qm(bones[wristI].rotation,correction);
       posed=transformed(bones[parent],r);
     }

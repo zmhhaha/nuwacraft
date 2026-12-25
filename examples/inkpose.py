@@ -1,4 +1,4 @@
-"""Read a NuwaCraft 0.5 GLB and render its selected pose with InkPose's 3D experiment.
+"""Read a NuwaCraft 0.5 or 1.0 GLB and render its selected pose with InkPose's 3D experiment.
 
 Python 3.10+, numpy, scipy, Pillow. Only load InkPose from a trusted checkout.
 This example intentionally handles just the packed accessors emitted by NuwaCraft.
@@ -22,8 +22,8 @@ def read_glb(path):
         raise ValueError("Invalid GLB header")
     doc = json.loads(raw[20:20+size])
     start = 28 + size
-    if raw[start-4:start] != b"BIN\0" or doc["extras"]["nuwacraft"]["version"] != "0.5.0":
-        raise ValueError("Expected NuwaCraft 0.5 GLB")
+    if raw[start-4:start] != b"BIN\0" or doc["extras"]["nuwacraft"]["version"] not in ("0.5.0", "1.0.0"):
+        raise ValueError("Expected NuwaCraft 0.5 or 1.0 GLB")
 
     def read(index):
         entry = doc["accessors"][index]
@@ -42,7 +42,12 @@ def matrices(doc, read, frame):
     nodes = [dict(n) for n in doc["nodes"]]
     time = 0.
     if frame is not None:
+        if not doc.get("animations"):
+            raise ValueError("This GLB contains a static pose only")
         animation = doc["animations"][0]
+        count = len(read(animation["samplers"][0]["input"]))
+        if not 0 <= frame < count:
+            raise ValueError(f"Frame must be in 0..{count-1}")
         for channel in animation["channels"]:
             sampler = animation["samplers"][channel["sampler"]]
             target = channel["target"]
@@ -158,7 +163,9 @@ def prepare(doc, read, frame=None):
                 floor[side] = min(floor.get(side, np.inf), float(low))
     scene = {name: (np.vstack(v), np.vstack(f)) for name, (v, f) in parts.items()}
     projected = project(pos, camera)[:, :2]*[450, -450]+[500, 924]
-    report = dict(version=meta["version"], pose=meta["pose"], bindSha256=signature.hexdigest(),
+    sequence = meta.get("sequence", [meta["pose"]])
+    pose = meta["pose"] if frame is None else sequence[min(frame//17, len(sequence)-1)]
+    report = dict(version=meta["version"], pose=pose, bindSha256=signature.hexdigest(),
                   frame=meta["frame"] if frame is None else frame,
                   seconds=meta["seconds"] if frame is None else time,
                   jointsPx=dict(zip(named, projected.tolist())), floorMeters=floor, outside=outside)
@@ -206,7 +213,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--ink-pose", type=Path, required=True, help="Trusted InkPose checkout")
     parser.add_argument("--scale", type=int, choices=(1, 2), default=1)
-    parser.add_argument("--frame", type=int, choices=range(18), help="Optional sample of an animated GLB")
+    parser.add_argument("--frame", type=int, help="Optional sample of an animated GLB")
     parser.add_argument("models", type=Path, nargs="+")
     args = parser.parse_args()
     path = args.ink_pose / "experiments/pose3d/project.py"

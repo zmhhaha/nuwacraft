@@ -127,7 +127,7 @@ impl Template {
             let fringe = if style == 3 {
                 4.0 * (a * 16. + 0.7).sin() + 1.7 * (a * 32.).sin()
             } else {
-                1.3 * (a * 25.).sin() + 0.55 * (a * 53.).sin()
+                0.65 * (a * 25.).sin() + 0.24 * (a * 53.).sin()
             };
             let line = h0
                 + (h1 - h0) * smooth((az - a0) / (a1 - a0))
@@ -330,6 +330,54 @@ impl Template {
             }
         }
     }
+    fn ponytail(&mut self) {
+        // A gathered high tail first clears the occiput, then falls behind the
+        // nape. The entire guide is head-bound, like the existing chignon.
+        self.sweep(72, 48, |a, t| {
+            let (sa, ca) = a.sin_cos();
+            let curl = (t * PI * 1.35).sin();
+            let center = [
+                12. * curl * t,
+                -36. - 265. * t,
+                -35. - 57. * smooth(t / 0.30) + 17. * t * t,
+            ];
+            let size = (0.48 + 0.70 * (PI * t).sin().max(0.).powf(0.65))
+                * (1. - 0.94 * smooth((t - 0.72) / 0.28));
+            let phase = a * 19. + 4. * t + 0.5 * (a * 7.).sin();
+            let ridge = 1.0 + 0.055 * phase.cos() + 0.018 * (phase * 3.).sin();
+            let p = add(
+                center,
+                [
+                    sa * 22. * size * ridge,
+                    ca * 5. * size,
+                    ca * 16. * size * ridge,
+                ],
+            );
+            let n = unit([sa, -0.16 * ca, ca * 1.4]);
+            let d = [sa * 4. * size, 0., ca * 3. * size];
+            Sample {
+                p,
+                n,
+                d,
+                s: 0.94 + 0.11 * phase.cos() + 0.05 * (phase * 3.).sin(),
+            }
+        });
+        // Fine face-framing locks keep the gathered outline from looking cut out.
+        for side in [-1., 1.] {
+            self.lock(
+                [
+                    [side * 61., -65., 104.],
+                    [side * 82., -86., 106.],
+                    [side * 73., -139., 101.],
+                    [side * 67., -174., 99.],
+                ],
+                [side, 0., 0.6],
+                2.4,
+                1.5,
+                1.05,
+            );
+        }
+    }
     fn crop(&mut self) {
         for i in 0..15 {
             let k = i as f32 - 7.;
@@ -353,7 +401,7 @@ impl Template {
     }
 }
 pub fn template(style: u8) -> &'static Template {
-    static SET: [OnceLock<Template>; 4] = [const { OnceLock::new() }; 4];
+    static SET: [OnceLock<Template>; 5] = [const { OnceLock::new() }; 5];
     SET[style as usize].get_or_init(|| {
         let mut t = Template::default();
         if style != 0 {
@@ -363,6 +411,7 @@ pub fn template(style: u8) -> &'static Template {
             1 => t.swept(),
             2 => t.chignon(),
             3 => t.crop(),
+            4 => t.ponytail(),
             _ => (),
         }
         t
@@ -418,7 +467,7 @@ mod tests {
         let pack = crate::geometry::Pack::load().unwrap();
         let base = pack.evaluate(0., 0.).unwrap();
         assert!(fit(&base).positions.is_empty());
-        for style in 1..=3 {
+        for style in 1..=4 {
             let mut m = base.clone();
             m.look.hair_style = style;
             let h = fit(&m);
@@ -432,7 +481,10 @@ mod tests {
             assert!(h
                 .positions
                 .iter()
-                .all(|p| (crown - 0.22..crown + 0.07).contains(&p[1])));
+                .all(
+                    |p| (crown - if style == 4 { 0.33 } else { 0.22 }..crown + 0.07)
+                        .contains(&p[1])
+                ));
             assert!(h.positions.iter().any(|p| p[1] > crown + 0.005));
             assert!(h.colors.iter().flatten().all(|c| (0.0..=1.0).contains(c)));
         }

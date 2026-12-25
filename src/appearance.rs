@@ -22,6 +22,11 @@ pub struct Look {
     pub smile: f32,
     pub brow_mood: f32,
     pub pose: u8,
+    pub pose_mirror: u8,
+    pub head_yaw: f32,
+    pub head_pitch: f32,
+    pub hand_left: f32,
+    pub hand_right: f32,
     pub pose_amount: f32,
     pub outfit: u8,
     pub cloth_color: f32,
@@ -53,6 +58,11 @@ impl Look {
             smile: read("smile"),
             brow_mood: read("brow_mood"),
             pose: read("pose") as u8,
+            pose_mirror: read("pose_mirror") as u8,
+            head_yaw: read("head_yaw"),
+            head_pitch: read("head_pitch"),
+            hand_left: read("hand_left"),
+            hand_right: read("hand_right"),
             pose_amount: values.get("pose_amount").copied().unwrap_or(1.) as f32,
             outfit: read("outfit") as u8,
             cloth_color: read("cloth_color"),
@@ -102,7 +112,7 @@ pub fn paint([x, y, z]: [f64; 3], look: Look) -> Rgb {
         * smooth((z - 132.) / 8.);
     let crease = lips * spot((h - 188.45) / 1.32, 0.);
     let top_lip = lips * smooth((190. - h) / 5.);
-    let shadow = 1. - 0.46 * crease - 0.65 * nostril - 0.065 * under;
+    let shadow = 1. - 0.37 * crease - 0.58 * nostril - 0.050 * under;
     // Broad warm scattering on the cheeks, cooler temples and a muted chin.
     // Keep these coefficients attached to the reference face when editing.
     let veil = (1. - base) * (0.5 + 0.5 * look.skin_softness);
@@ -118,12 +128,12 @@ pub fn paint([x, y, z]: [f64; 3], look: Look) -> Rgb {
     ];
     let tint = look.lip_tint;
     let rose = [
-        0.008 - 0.078 * lips - 0.048 * top_lip - 0.022 * tint * lips,
-        -0.067 * blush - (0.211 - 0.14 * deep) * lips - 0.042 * top_lip - 0.115 * tint * lips,
-        -0.039 * blush - (0.133 - 0.072 * deep) * lips - 0.026 * top_lip - 0.047 * tint * lips,
+        0.008 - 0.055 * lips - 0.041 * top_lip - 0.022 * tint * lips,
+        -0.067 * blush - (0.190 - 0.125 * deep) * lips - 0.042 * top_lip - 0.115 * tint * lips,
+        -0.039 * blush - (0.127 - 0.067 * deep) * lips - 0.026 * top_lip - 0.047 * tint * lips,
     ];
     std::array::from_fn(|i| {
-        let pigment = tone[i] + rose[i] - socket * [0.110, 0.14, 0.10][i];
+        let pigment = tone[i] + rose[i] - socket * [0.078, 0.105, 0.083][i];
         let scatter = veil
             * (blush * [0.025, 0.023, 0.031][i]
                 + socket * [0.055, 0.047, 0.035][i]

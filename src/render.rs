@@ -138,8 +138,8 @@ pub fn png(mesh: &Mesh, framing: &str) -> Result<Vec<u8>, String> {
                         let edge = (1. - n[2].abs()).powi(3) * n[1].max(0.);
                         shade[i] = pigment.map(|channel| {
                             channel * (0.50 + 0.58 * diffuse + 0.16 * soft)
-                                + 0.085 * gloss
-                                + 0.16 * edge
+                                + 0.055 * gloss
+                                + 0.10 * edge
                         });
                         continue;
                     }
@@ -150,16 +150,16 @@ pub fn png(mesh: &Mesh, framing: &str) -> Result<Vec<u8>, String> {
                     let rim = (1.0 - n[2].abs()).powi(3) * (0.35 + 0.65 * n[1].max(0.0));
                     let spec = dot(n, half).max(0.0).powi(32);
                     let softness = mesh.look.skin_softness;
-                    let light = 0.46
-                        + 0.46 * diffuse
-                        + 0.15 * soft
-                        + 0.045 * n[1]
+                    let light = 0.50
+                        + 0.42 * diffuse
+                        + 0.14 * soft
+                        + 0.035 * n[1]
                         + softness * 0.044 * (1. - diffuse);
                     let bounce = (1.0 - light).max(0.);
                     shade[i] = std::array::from_fn(|k| {
                         pigment[k] * (light + [0.13, 0.01, -0.02][k] * bounce)
                             + (0.035 - 0.017 * softness) * spec
-                            + [0.17, 0.16, 0.14][k] * rim
+                            + [0.115, 0.105, 0.09][k] * rim
                     });
                 }
             }

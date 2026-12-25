@@ -1,7 +1,7 @@
 /* Offline orthographic portrait renderer. All buffers stay local to their canvas. */
 const nuwaRasterCache = new WeakMap();
 
-function drawMesh(canvas, mesh, angle, head, focus='') {
+function drawMesh(canvas, mesh, angle, head, focus='', zoom=1) {
   const width = canvas.width | 0, height = canvas.height | 0;
   if (width <= 0 || height <= 0) return;
   const ctx = canvas.getContext('2d', { alpha: true });
@@ -31,19 +31,22 @@ function drawMesh(canvas, mesh, angle, head, focus='') {
   const bodyHeight = (mesh.rig ? positions[881*3+1] : mesh.height) || 1.66589;
   // Camera dimensions are absolute world dimensions, never silhouette fitting.
   const lens={expression:[.212,.15],hair:[0.307,0.09],look:[0.133,0.114],skin:[0.229,0.145],eyes:[0.145,0.12],brow:[0.165,0.097],nose:[0.156,0.154],mouth:[0.142,0.192],face:[0.288,0.132]}[focus];
-  const span = lens ? lens[0]*scale : (head ? 0.38*scale : 2.4);
+  const span = (lens ? lens[0]*scale : (head ? 0.38*scale : 2.4))/Math.max(.5,Math.min(3,Number.isFinite(zoom)?zoom:1));
   const center = head ? bodyHeight - (lens?lens[1]:0.124) * scale : 1.02;
-  const zoom = height / span, cx = width * 0.5, cy = height * 0.5;
+  const pixelsPerMeter = height / span, cx = width * 0.5, cy = height * 0.5;
   for (let i = 0, j = 0; i < positions.length; i += 3, j += 6) {
     const x=positions[i]-(head&&mesh.rig?positions[881*3]:0);
     const z=positions[i+2]-(head&&mesh.rig?positions[881*3+2]+(lens&&focus!=='hair'?0.056:-0.0196)*scale:0);
-    projected[j] = cx + (cosine * x - sine * z) * zoom;
-    projected[j + 1] = cy - (positions[i + 1] - center) * zoom;
+    projected[j] = cx + (cosine * x - sine * z) * pixelsPerMeter;
+    projected[j + 1] = cy - (positions[i + 1] - center) * pixelsPerMeter;
     projected[j + 2] = sine * x + cosine * z;
     projected[j + 3] = cosine * normals[i] - sine * normals[i + 2];
     projected[j + 4] = normals[i + 1];
     projected[j + 5] = sine * normals[i] + cosine * normals[i + 2];
   }
+  const keyLength=Math.hypot(-.48,.62,.62),fillLength=Math.hypot(.69,.12,.71);
+  const halfLength=Math.hypot(-.48/keyLength,.62/keyLength,.62/keyLength+1);
+  const hx=-.48/keyLength/halfLength,hy=.62/keyLength/halfLength,hz=(.62/keyLength+1)/halfLength;
   for (let t = 0; t < triangles.length; t += 3) {
     const ocular = colors && triangles[t] >= eyeStart && triangles[t] < (mesh.garmentStart??Infinity);
     const ca = triangles[t]*3, cb = triangles[t+1]*3, cc = triangles[t+2]*3;
@@ -81,16 +84,16 @@ function drawMesh(canvas, mesh, angle, head, focus='') {
         const length = 1 / Math.sqrt(nx * nx + ny * ny + nz * nz || 1);
         nx *= length; ny *= length; nz *= length;
         // Broad, camera-relative softboxes; Phong-normal interpolation avoids faceting.
-        const key = Math.max(0, -0.48 * nx + 0.62 * ny + 0.62 * nz);
+        const key = Math.max(0, (-0.48 * nx + 0.62 * ny + 0.62 * nz)/keyLength);
         const offset = pixel * 4;
         const red=wa*colors[ca]+wb*colors[cb]+wc*colors[cc];
         const green=wa*colors[ca+1]+wb*colors[cb+1]+wc*colors[cc+1];
         const blue=wa*colors[ca+2]+wb*colors[cb+2]+wc*colors[cc+2];
         if(ocular&&triangles[t]>=hairStart){
-          const fill=Math.max(0,0.69*nx+0.12*ny+0.71*nz);
-          const gloss=Math.max(0,-0.267*nx+0.344*ny+0.90*nz)**21;
+          const fill=Math.max(0,(0.69*nx+0.12*ny+0.71*nz)/fillLength);
+          const gloss=Math.max(0,hx*nx+hy*ny+hz*nz)**21;
           const edge=(1-Math.abs(nz))**3*Math.max(0,ny);
-          const hairLight=0.50+0.58*key+0.16*fill, shine=0.085*gloss+0.16*edge;
+          const hairLight=0.50+0.58*key+0.16*fill, shine=0.055*gloss+0.10*edge;
           rgba[offset]=255*(red*hairLight+shine);
           rgba[offset+1]=255*(green*hairLight+shine);
           rgba[offset+2]=255*(blue*hairLight+shine);
@@ -100,15 +103,15 @@ function drawMesh(canvas, mesh, angle, head, focus='') {
           rgba[offset+1]=green*eyeLight;
           rgba[offset+2]=blue*eyeLight;
         } else {
-          const fill = Math.max(0, 0.69*nx + 0.12*ny + 0.71*nz);
+          const fill = Math.max(0,(0.69*nx+0.12*ny+0.71*nz)/fillLength);
           const rim = (1-Math.abs(nz))**3 * (0.35 + 0.65*Math.max(0,ny));
-          let spec = Math.max(0, -0.267*nx + 0.344*ny + 0.90*nz);
+          let spec = Math.max(0,hx*nx+hy*ny+hz*nz);
           spec *= spec; spec *= spec; spec *= spec; spec *= spec; spec *= spec;
-          const light=0.46+0.46*key+0.15*fill+0.045*ny+softness*0.044*(1-key);
+          const light=0.50+0.42*key+0.14*fill+0.035*ny+softness*0.044*(1-key);
           const bounce = Math.max(0,1-light);
-          rgba[offset] = 255*(red*(light+0.13*bounce)+(0.035-0.017*softness)*spec+0.17*rim);
-          rgba[offset+1] = 255*(green*(light+0.01*bounce)+(0.035-0.017*softness)*spec+0.16*rim);
-          rgba[offset+2] = 255*(blue*(light-0.02*bounce)+(0.035-0.017*softness)*spec+0.14*rim);
+          rgba[offset] = 255*(red*(light+0.13*bounce)+(0.035-0.017*softness)*spec+0.115*rim);
+          rgba[offset+1] = 255*(green*(light+0.01*bounce)+(0.035-0.017*softness)*spec+0.105*rim);
+          rgba[offset+2] = 255*(blue*(light-0.02*bounce)+(0.035-0.017*softness)*spec+0.09*rim);
         }
         rgba[offset + 3] = 255;
         surface[pixel] = nz;
@@ -117,9 +120,8 @@ function drawMesh(canvas, mesh, angle, head, focus='') {
   }
   // Small screen-space contact shading. Samples across an unrelated silhouette are ignored.
   // A separate depth pass keeps the result independent of triangle ordering.
-  const radius = Math.max(2, Math.round(height / 160));
-  const horizontal = radius, vertical = radius * width;
-  const worldRadius = span / height * radius * 5;
+  const radius=Math.max(2,Math.round(height*(head?14:9)/1024));
+  const directions=[[-1,0],[1,0],[0,-1],[0,1],[-1,-1],[1,-1],[-1,1],[1,1]];
   for (let y = 1; y < height - 1; y++) {
     let pixel = y * width + 1;
     for (let x = 1; x < width - 1; x++, pixel++) {
@@ -127,18 +129,13 @@ function drawMesh(canvas, mesh, angle, head, focus='') {
       if (rgba[offset + 3] === 0) continue;
       const z = depth[pixel];
       let occlusion = 0;
-      if (x > radius && x < width - radius && y > radius && y < height - radius) {
-        const d0 = depth[pixel - horizontal] - z;
-        const d1 = depth[pixel + horizontal] - z;
-        const d2 = depth[pixel - vertical] - z;
-        const d3 = depth[pixel + vertical] - z;
-        const bias = worldRadius * 0.09;
-        if (d0 > bias && d0 < worldRadius) occlusion += Math.min(1, d0 / worldRadius * 2);
-        if (d1 > bias && d1 < worldRadius) occlusion += Math.min(1, d1 / worldRadius * 2);
-        if (d2 > bias && d2 < worldRadius) occlusion += Math.min(1, d2 / worldRadius * 2);
-        if (d3 > bias && d3 < worldRadius) occlusion += Math.min(1, d3 / worldRadius * 2);
+      for(const [dx,dy] of directions)for(const r of [Math.floor(radius/2),radius]){
+        const xx=x+dx*r,yy=y+dy*r;
+        if(xx<0||yy<0||xx>=width||yy>=height)continue;
+        const delta=depth[yy*width+xx]-z;
+        if(delta>.002&&delta<.09)occlusion+=Math.min(1,delta/.018)*(1-delta/.09);
       }
-      const shade = 1 - occlusion * 0.045 * Math.max(0.3, surface[pixel]);
+      const shade=1-.025*occlusion;
       rgba[offset] *= shade; rgba[offset + 1] *= shade; rgba[offset + 2] *= shade;
       // Single-pixel coverage softening affects the silhouette only, never interior eye surfaces.
       let outside = 0;

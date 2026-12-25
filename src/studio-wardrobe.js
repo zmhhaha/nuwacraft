@@ -20,9 +20,27 @@ function dress(positions,normals,colors,bodyTriangles,scale,height,values,data){
   for(let m=0;m<6;m++)for(let k=0;k<3;k++)palette[m][k]=Math.max(.025,Math.min(.95,palette[m][k]+(m<2?c*[.13,.075,-.075][k]:0)));
   const anchors=new Uint32Array(pattern.anchors),triangles=new Uint32Array(pattern.triangles);
   const p=new Float32Array(anchors.length*3),n=new Float64Array(p.length),rgb=new Float32Array(p.length);
-  for(let i=0;i<anchors.length;i++)for(let k=0;k<3;k++){
-    p[i*3+k]=positions[anchors[i]*3+k]+pattern.offsets[i*3+k]*scale;
-    rgb[i*3+k]=palette[pattern.materials[i]][k];
+  for(let i=0;i<anchors.length;i++){
+    const id=anchors[i],r=guides.reference;
+    let ease=1;
+    if(r){
+      const x=r[id*3],y=r[id*3+1],z=r[id*3+2];
+      if(y>=.145&&y<=1.40){
+        let cx=0,cz=.014;
+        if(Math.abs(x)>.19&&y>.94){
+          const ax=.2635,ay=-.2794,az=.1611;
+          const t=((Math.abs(x)-.1677)*ax+(y-1.3413)*ay+(z-.0146)*az)/(ax*ax+ay*ay+az*az);
+          cx=(.1677+ax*t)*Math.sign(x);cz=.0146+az*t;
+        }else if(y<.84){cx=Math.sign(x)*(.1104+(.8654-y)*.151);cz=.02;}
+        const rr=Math.max(.025,Math.hypot(x-cx,z-cz));
+        const cr=Math.hypot(positions[id*3]/scale-cx,positions[id*3+2]/scale-cz);
+        ease=Math.min(1.3,1+.5*Math.max(0,cr/rr-1));
+      }
+    }
+    for(let k=0;k<3;k++){
+      p[i*3+k]=positions[id*3+k]+pattern.offsets[i*3+k]*scale*ease;
+      rgb[i*3+k]=palette[pattern.materials[i]][k];
+    }
   }
   for(let i=0;i<triangles.length;i+=3){
     const a=triangles[i]*3,b=triangles[i+1]*3,c=triangles[i+2]*3;

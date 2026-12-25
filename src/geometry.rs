@@ -7,6 +7,8 @@ use std::collections::{BTreeMap, BTreeSet};
 const MANIFEST: &str = include_str!("../docs/makehuman-sources.json");
 #[path = "geometry/assets.rs"]
 mod embedded;
+#[path = "proportions.rs"]
+mod proportions;
 use embedded::{FILES, MANIFEST_DIGEST, MORPHS};
 const COMMIT: &str = "a8bc2d54ff0ac92e78ff71431b1023eda42bf482";
 type Point = [f64; 3];
@@ -530,6 +532,7 @@ impl Pack {
                 }
             }
         }
+        proportions::apply(&self.base, &mut p, self.ground, values);
         Ok(p)
     }
     fn finish(
@@ -625,6 +628,67 @@ impl Pack {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn v10_proportions_are_additive_neutral_and_probe_safe() {
+        let pack = Pack::load().unwrap();
+        let neutral = pack.shape(&BTreeMap::new()).unwrap();
+        let zeros = BTreeMap::from(proportions::KEYS.map(|k| (k.into(), 0.)));
+        assert_eq!(neutral.source, pack.shape(&zeros).unwrap().source);
+        for key in proportions::KEYS {
+            for sign in [-1., 1.] {
+                let values = BTreeMap::from([(key.into(), sign)]);
+                let full = pack.shape(&values).unwrap();
+                let half = pack
+                    .shape(&BTreeMap::from([(key.into(), sign * 0.5)]))
+                    .unwrap();
+                assert_eq!(full.scale, neutral.scale, "height changed: {key}");
+                assert_eq!(
+                    full.nose_probe_span, neutral.nose_probe_span,
+                    "nose changed: {key}"
+                );
+                assert_eq!(
+                    full.shoulder_joint_span, neutral.shoulder_joint_span,
+                    "shoulder measurement changed: {key}"
+                );
+                for (base, shaped) in pack.base.iter().zip(&full.source) {
+                    if base[0] == 0. {
+                        assert_eq!(shaped[0], 0., "midline shifted: {key}");
+                    }
+                }
+                let delta = full
+                    .positions
+                    .iter()
+                    .zip(&neutral.positions)
+                    .map(|(a, b)| (0..3).map(|k| (a[k] - b[k]).abs()).sum::<f32>())
+                    .fold(0f32, f32::max);
+                assert!(delta > 0.006, "invisible control: {key}: {delta}");
+                for ((a, b), h) in full.source.iter().zip(&neutral.source).zip(&half.source) {
+                    for k in 0..3 {
+                        assert!(
+                            (h[k] - (a[k] + b[k]) * 0.5).abs() < 2e-6,
+                            "nonadditive {key}"
+                        );
+                    }
+                }
+                let local = pack.local_positions(&values).unwrap();
+                for (i, &id) in pack.body.iter().enumerate() {
+                    assert!((local[id][0] - f64::from(full.positions[i][0])).abs() < 1e-7);
+                    assert!((local[id][2] - f64::from(full.positions[i][2])).abs() < 1e-7);
+                }
+            }
+        }
+        for bits in 0..256 {
+            let values = BTreeMap::from(std::array::from_fn::<_, 8, _>(|i| {
+                (
+                    proportions::KEYS[i].into(),
+                    if bits & (1 << i) == 0 { -1. } else { 1. },
+                )
+            }));
+            let mesh = pack.shape(&values).unwrap();
+            assert!(mesh.source.iter().flatten().all(|n| n.is_finite()));
+            assert_eq!(mesh.scale, neutral.scale);
+        }
+    }
     #[test]
     fn v021_all_controls_effective_isolated_and_linear() {
         let pack = Pack::load().unwrap();

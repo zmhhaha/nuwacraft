@@ -55,3 +55,23 @@ if __name__ == "__main__":
     subprocess.run([sys.executable, Path(__file__).resolve().parents[1]/"examples/inkpose.py",
                     "--ink-pose", checkout, *models], check=True)
     verify(output)
+    # The third peak of a multi-pose file must coincide with the single kick,
+    # including the nonzero sample offset used by the InkPose adapter.
+    combined = output/"combo"
+    subprocess.run([exe.resolve(), "sequence", combined, "4,7,6", "--preset", "willow"], check=True)
+    doc, read = read_glb(combined/"model.glb")
+    assert doc["extras"]["nuwacraft"]["sequence"] == [4, 7, 6]
+    assert len(read(doc["animations"][0]["samplers"][0]["input"])) == 52
+    _, kick = prepare(doc, read, frame=42)
+    _, single = prepare(*read_glb(output/"pose6"/"model.glb"))
+    assert kick["pose"] == 6 and kick["seconds"] == 5.25
+    for key, point in single["jointsPx"].items():
+        np.testing.assert_allclose(kick["jointsPx"][key], point, atol=.001, rtol=0)
+    for mirrored in (0, 1):
+        folder = output/f"empty-{mirrored}"
+        subprocess.run([exe.resolve(), "render", folder, "--preset", "willow", "pose=8",
+                        f"pose_mirror={mirrored}"], check=True)
+        _, stance = prepare(*read_glb(folder/"model.glb"))
+        assert not stance["outside"]
+        assert max(abs(v) for v in stance["floorMeters"].values()) < .004
+        assert abs(stance["floorMeters"]["L" if mirrored else "R"]) < 1e-5

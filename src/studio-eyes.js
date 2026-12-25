@@ -30,7 +30,7 @@ function fitEyes(p, normals, colors, bodyComponents, scale, values) {
     const ids=lashTop[side],sign=side?-1:1;let k=0;
     while(k<11&&sign*p[ids[k+1]*3]<sign*x)k++;
     const a=get(p,ids[k]),b=get(p,ids[k+1]),t=Math.abs(b[0]-a[0])>1e-9?clamp((x-a[0])/(b[0]-a[0]),0,1):0;
-    const root=mix(a,b,t),[up]=atX(side,x);root[1]+=(up[1]-root[1])*blink;root[2]=Math.max(root[2],up[2]+.00055*scale*blink)+.0006*scale*blink;return root;
+    const root=mix(a,b,t),[up]=atX(side,x);root[1]+=(up[1]-root[1])*blink;root[2]=Math.max(root[2],up[2]+.00055*scale*blink)+.0015*scale*blink;return root;
   };
   const ocular=(up,down,t,u)=>{
     const v=mix(down,up,t),bulge=Math.max(0,1-((u-.47)/.53)**2);
@@ -42,12 +42,13 @@ function fitEyes(p, normals, colors, bodyComponents, scale, values) {
     const base=hue<0?mix([.36,.21,.085],[.15,.075,.036],-hue):mix([.36,.21,.085],[.10,.36,.42],hue);
     const fiber=Math.sin(angle*67+r*13+Math.sin(angle*17)*.8)*.5+.5;
     const fine=Math.sin(angle*131-r*24)*.5+.5;
-    let c=base.map(v=>v*(.70+.27*fiber+.13*fine+.15*(1-r)));
+    const crypt=Math.sin(angle*29+Math.sin(r*31)*.65)*.5+.5;
+    let c=base.map(v=>v*(.64+.25*fiber+.12*fine+.17*crypt+.12*(1-r)));
     const collarette=(1-smooth(.35,.58,r))*.35;
     c=mix(c,[.43,.245,.105],collarette*(1-Math.max(0,hue)*.65));
-    c=mix(c,[.042,.052,.047],smooth(.86,1,r)*.91);
-    c=mix([.012,.019,.021],c,smooth(.325,.365,r));
-    c=mix(c,[.96,.985,.97],(1-smooth(.085,.145,Math.hypot(x+.28,y-.35)))*.96);
+    c=mix(c,[.042,.052,.047],smooth(.83,1,r)*.86);
+    c=mix([.012,.019,.021],c,smooth(.295,.335,r));
+    c=mix(c,[.96,.985,.97],(1-smooth(.085,.145,Math.hypot((x+.28)*.82,(y-.35)*1.18)))*.96);
     return mix(c,[.71,.83,.83],(1-smooth(.028,.063,Math.hypot(x-.26,y+.29)))*.65);
   };
   const browSkin=(side,u,v)=>{
@@ -80,8 +81,9 @@ function fitEyes(p, normals, colors, bodyComponents, scale, values) {
       const [up,down]=lids(side,i*12/cols),u=(up[0]-inner[0])/(outer[0]-inner[0]);
       for(let j=0;j<=rows;j++){
         const t=1.09*j/rows-.045,[v,n]=ocular(up,down,t,u);n[0]*=sign;
-        const shadow=.17*smooth(.48,1,t)+.055*(1-Math.max(0,Math.sin(PI*u)));
-        vertex(v,n,[.91-shadow,.93-shadow*.95,.88-shadow*.88]);
+        const shadow=.14*smooth(.42,1,t)+.065*(1-Math.max(0,Math.sin(PI*u)));
+        const corner=(1-smooth(0,.18,u))+smooth(.90,1,u);
+        vertex(v,n,[.86-shadow,.875-shadow*.96-.045*corner,.835-shadow*.9-.040*corner]);
       }
     }
     for(let ring=0;ring<=rings;ring++){
@@ -91,7 +93,7 @@ function fitEyes(p, normals, colors, bodyComponents, scale, values) {
         const [up,down]=atX(side,px),u=(px-inner[0])/(outer[0]-inner[0]);
         const t=clamp((py-down[1])/Math.max(.00003*scale,up[1]-down[1]),-.35,1.35);
         const [v,n]=ocular(up,down,t,u);v[0]=px;v[1]=py;v[2]+=(.000018-.0018*smooth(1,1.18,t)-.0018*(1-smooth(-.18,0,t)))*scale;n[0]*=sign;
-        v[2]-=.008*blink**4*scale;
+        v[2]-=.008*smooth(.86,1,blink)**4*scale;
         const closed=smooth(.9,1,blink);v[2]=v[2]*(1-closed)+(Math.min(cu[2],cd[2])-.01*scale)*closed;
         const closedNormal=unit(mix(n,[0,0,1],closed));
         vertex(v,closedNormal,irisColor(x,y,irisHue));
@@ -127,9 +129,9 @@ function fitEyes(p, normals, colors, bodyComponents, scale, values) {
     for(let i=0;i<=72;i++){
       const u=.055+.925*i/72,px=inner[0]+(outer[0]-inner[0])*u,root=lashRoot(side,px),envelope=Math.max(0,Math.sin(PI*u))**.8;
       for(const edge of [-1,1]){
-        const v=root.slice();v[1]+=edge*(.000065+.00020*fullness)*envelope*scale;
+        const v=root.slice();v[1]+=edge*(.000065+.00020*fullness+.00012*blink)*envelope*scale;
         v[2]+=fullness<.001?-.0007*scale:.00015*scale;
-        vertex(v,unit([sign*(u-.5)*.5,.2,1]),[.19,.15,.115]);
+        vertex(v,unit([sign*(u-.5)*.5,.2,1]),mix([.19,.15,.115],[.115,.078,.060],blink));
       }
     }
     for(let hair=0;hair<48;hair++){

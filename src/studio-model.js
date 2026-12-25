@@ -44,12 +44,12 @@ function makeStudio(data) {
   const defaults=Object.fromEntries(data.catalog.parameters.map(p=>[p.name,p.default]));
   // Changing the pose only needs fresh bone transforms. Keep the bind mesh and
   // its material ranges, weights and exact (pre-subdivision) body for playback.
-  const staticKeys=Object.keys(defaults).filter(k=>k!=='pose'&&k!=='pose_amount');
+  const staticKeys=data.catalog.parameters.filter(p=>p.group!=='pose').map(p=>p.name);
   let cached=null;
   function shape(values){
     values={...defaults,...values};
     if(cached && staticKeys.every(k=>cached.values[k]===values[k])){
-      const rig=solveRig(cached.original,values.pose,values.pose_amount,data.rig,cached.source);
+      const rig=solveRig(cached.original,values.pose,values.pose_amount,data.rig,cached.source,values);
       const out={...cached,rig,values};
       poseStudio(out);
       return out;
@@ -72,7 +72,7 @@ function makeStudio(data) {
       const j=data.bodyIds[i]*3;p[i*3]=source[j];p[i*3+1]=source[j+1];p[i*3+2]=source[j+2];
     }
     const original=p.slice(0,bodyComponents);
-    const rig=solveRig(original,values.pose,values.pose_amount,data.rig,source);
+    const rig=solveRig(original,values.pose,values.pose_amount,data.rig,source,values);
     applyExpression(p,colors,scale,values,data.expression);
     normals.fill(0);
     for(let i=0;i<bodyTriangles.length;i+=3){
@@ -114,7 +114,11 @@ function makeStudio(data) {
     cached=out;
     return out;
   }
-  function exportGLB(mesh){
+  function exportGLB(mesh,sequence=null){
+    if(sequence!==null){
+      if(!Array.isArray(sequence)||!sequence.length||sequence.length>8||sequence.some(p=>!Number.isInteger(p)||p<1||p>8))throw Error('Invalid sequence');
+      mesh=shape({...mesh.values,pose:sequence[0],pose_amount:1});
+    }
     const doc=JSON.parse(JSON.stringify(template));
     const chunks=[];
     let size=0;
@@ -148,7 +152,7 @@ function makeStudio(data) {
       doc.materials.push({name:part.name,doubleSided:i!==0,pbrMetallicRoughness:{metallicFactor:0,roughnessFactor}});
       if(i===1)primitives[0].attributes.COLOR_0=append(linear.subarray(0,mesh.eyeStart*3),'VEC3',34962);
     }
-    bindStudio(doc,mesh,mesh.parts,append,data.rig);
+    bindStudio(doc,mesh,mesh.parts,append,data.rig,sequence);
     doc.buffers[0].byteLength=size;
     const text=new TextEncoder().encode(JSON.stringify(doc));
     const padded=new Uint8Array((text.length+3)&~3).fill(32);padded.set(text);
@@ -169,7 +173,8 @@ function makeStudio(data) {
       [3,'0.2.1','cc06e51f227b2d5dd06f66806dcbf3314bfd49536348849e3c3f3b4b80124a02',data.v021Keys],
       [4,'0.2.2',data.pack,data.v022Keys],
       [5,'0.2.3',data.pack,data.v023Keys],
-      [6,'0.5.0',data.pack,params.map(p=>p.name)]
+      [6,'0.5.0',data.pack,data.v05Keys],
+      [7,'1.0.0',data.pack,params.map(p=>p.name)]
     ];
     const schema=schemas.find(([version,evaluator,digest])=>version===card.schema_version &&
       evaluator===card.evaluator_version && digest===card.asset_pack.digest);
@@ -179,9 +184,10 @@ function makeStudio(data) {
     for(const p of params){
       const value=Object.hasOwn(card.values,p.name)?card.values[p.name]:p.default;
       if(!Number.isFinite(value)||value<p.min||value>p.max||(p.type==='integer'&&!Number.isInteger(value)))throw Error('Invalid parameter');
+      if(card.schema_version<7 && ((p.name==='pose'&&value>6)||(p.name==='hair_style'&&value>3)))throw Error('Invalid legacy range');
       values[p.name]=value;
     }
-    return {name:card.name,values,locked:card.locked,migrated:card.schema_version!==6};
+    return {name:card.name,values,locked:card.locked,migrated:card.schema_version!==7};
   }
   return {shape,exportGLB,readCard};
 }

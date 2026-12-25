@@ -46,7 +46,7 @@ function poseStudio(out) {
   const {rig,values,joints,weights}=out;
   const count=out.bind.length/3;
   out.positions=out.bind.slice();out.normals=out.bindNormals.slice();
-  if(values.pose && values.pose_amount!==0){
+  if((values.pose && values.pose_amount!==0)||values.head_yaw||values.head_pitch||values.hand_left||values.hand_right){
     const matrices=rig.bones.map(({rest,posed,rotation})=>{
       const [x,y,z,w]=rotation;
       const r=[1-2*(y*y+z*z),2*(x*y-w*z),2*(x*z+w*y),
@@ -76,7 +76,7 @@ function poseStudio(out) {
   }
 }
 
-function bindStudio(doc,mesh,parts,append,rigData) {
+function bindStudio(doc,mesh,parts,append,rigData,sequence) {
   const {bones}=mesh.rig;
   const inverse=new Float32Array(bones.length*16);
   const rotationProduct=([x,y,z,w],[u,v,k,t])=>[w*u+x*t+y*k-z*v,w*v-x*k+y*t+z*u,w*k+x*v-y*u+z*t,w*t-x*u-y*v-z*k];
@@ -118,12 +118,17 @@ function bindStudio(doc,mesh,parts,append,rigData) {
   const camera={width:1000,height:1000,span:2.4,center:[0,1.02,0],near:.01,far:10,outside,
     layout:'column-major',view:[1,0,0,0,0,1,0,0,0,0,1,0,0,-1.02,-4,1],
     projection:[1/1.2,0,0,0,0,1/1.2,0,0,0,0,-2/9.99,0,0,0,-10.01/9.99,1]};
-  doc.extras={nuwacraft:{version:'0.5.0',pose,amount,outfit,garmentPaletteSrgb:mesh.palette,frame:pose&&amount?8:0,seconds:pose&&amount?1:0,
-    hand:[2,3,4,6].includes(pose)&&amount?'closing':'open',units:'m',up:'+Y',front:'+Z',jointSpace:'world',orientation:'xyzw',
+  doc.extras={nuwacraft:{version:'1.0.0',mirror:mesh.values.pose_mirror,headYaw:mesh.values.head_yaw,headPitch:mesh.values.head_pitch,handLeft:mesh.values.hand_left,handRight:mesh.values.hand_right,pose,amount,outfit,garmentPaletteSrgb:mesh.palette,frame:pose&&amount?8:0,seconds:pose&&amount?1:0,
+    hand:[2,3,4,6,7].includes(pose)&&amount?'closing':'open',units:'m',up:'+Y',front:'+Z',jointSpace:'world',orientation:'xyzw',
     joints:bones.map(({name,rest,posed,rotation})=>({name,rest,position:posed,orientation:rotation})),feet,camera}};
   if(!pose||!amount)return;
-  const frames=Array.from({length:9},(_,i)=>solveRig(mesh.original,pose,amount*i/8,rigData,mesh.source).bones);
-  const order=[0,1,2,3,4,5,6,7,8,8,7,6,5,4,3,2,1,0];
+  const frames=[],order=[0];
+  doc.extras.nuwacraft.sequence=sequence||[pose];
+  for(const id of doc.extras.nuwacraft.sequence){
+    const offset=frames.length;
+    for(let i=0;i<=8;i++)frames.push(solveRig(mesh.original,id,amount*i/8,rigData,mesh.source,mesh.values).bones);
+    order.push(...[1,2,3,4,5,6,7,8,8,7,6,5,4,3,2,1,0].map(i=>i+offset));
+  }
   const input=append(Float32Array.from(order,(_,i)=>i*.125),'SCALAR');
   doc.accessors[input].min=[0];doc.accessors[input].max=[(order.length-1)*.125];
   const channels=[],samplers=[];

@@ -84,13 +84,25 @@ impl Buffers {
     }
 }
 pub fn export(mesh: &Mesh) -> Vec<u8> {
-    encode(mesh, false)
+    encode(mesh, false, &[mesh.look.pose])
 }
 pub fn template(mesh: &Mesh) -> Vec<u8> {
-    encode(mesh, true)
+    encode(mesh, true, &[])
 }
 
-fn bind(doc: &mut Value, b: &mut Buffers, scene: &crate::scene::Scene, mesh: &Mesh) {
+/// A sequence uses a single character, a common mirror setting and full-strength poses.
+/// Its default scene shows the first peak. Adjacent clips share their neutral frame.
+pub fn sequence(mesh: &Mesh, poses: &[u8]) -> Result<Vec<u8>, String> {
+    if !(1..=8).contains(&poses.len()) || poses.iter().any(|p| !(1..=8).contains(p)) {
+        return Err("Expected 1 to 8 pose IDs in the range 1..8".into());
+    }
+    let mut first = mesh.clone();
+    first.look.pose = poses[0];
+    first.look.pose_amount = 1.;
+    Ok(encode(&first, false, poses))
+}
+
+fn bind(doc: &mut Value, b: &mut Buffers, scene: &crate::scene::Scene, mesh: &Mesh, poses: &[u8]) {
     let bones = &scene.rig.bones;
     let mut inverse = vec![];
     let mut roots = vec![0];
@@ -129,12 +141,16 @@ fn bind(doc: &mut Value, b: &mut Buffers, scene: &crate::scene::Scene, mesh: &Me
     if mesh.look.pose == 0 || mesh.look.pose_amount == 0. {
         return;
     }
-    let frames: Vec<_> = (0..=8)
-        .map(|i| {
-            crate::rig::solve(mesh, mesh.look.pose, mesh.look.pose_amount * i as f32 / 8.).bones
-        })
-        .collect();
-    let order = [0, 1, 2, 3, 4, 5, 6, 7, 8, 8, 7, 6, 5, 4, 3, 2, 1, 0];
+    doc["extras"]["nuwacraft"]["sequence"] = json!(poses);
+    let mut frames = Vec::with_capacity(poses.len() * 9);
+    let mut order = vec![0];
+    for &pose in poses {
+        let offset = frames.len();
+        for i in 0..=8 {
+            frames.push(crate::rig::solve(mesh, pose, mesh.look.pose_amount * i as f32 / 8.).bones);
+        }
+        order.extend([1, 2, 3, 4, 5, 6, 7, 8, 8, 7, 6, 5, 4, 3, 2, 1, 0].map(|i| offset + i));
+    }
     let times: Vec<_> = (0..order.len()).map(|i| [i as f32 * 0.125]).collect();
     let input = b.floats(&times, "SCALAR", 0);
     b.accessors[input]["min"] = json!([0.]);
@@ -159,7 +175,7 @@ fn bind(doc: &mut Value, b: &mut Buffers, scene: &crate::scene::Scene, mesh: &Me
         json!([{"name":"NuwaCraft motion","channels":channels,"samplers":samplers}]);
 }
 
-fn encode(mesh: &Mesh, template: bool) -> Vec<u8> {
+fn encode(mesh: &Mesh, template: bool, poses: &[u8]) -> Vec<u8> {
     let scene = crate::scene::Scene::new(mesh, template);
     let mut b = Buffers::default();
     let mut primitives = vec![];
@@ -204,7 +220,7 @@ fn encode(mesh: &Mesh, template: bool) -> Vec<u8> {
         "meshes":[{"primitives":primitives}],"materials":materials
     });
     if !template {
-        bind(&mut doc, &mut b, &scene, mesh);
+        bind(&mut doc, &mut b, &scene, mesh, poses);
     }
     let mut bin = b.bin;
     doc["buffers"] = json!([{"byteLength":bin.len()}]);

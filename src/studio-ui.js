@@ -4,7 +4,7 @@ const base=Object.fromEntries(parameters.map(p=>[p.name,p.default]));
 const canvas=$('sculpt'),neutralMesh=model.shape(base);
 let values={...presets[0].values,pose:4,pose_amount:1},name=presets[0].label,locked=[],mesh=model.shape(values);
 let section='pose',detail=false,head=false,angle=12,comparing=false,drag=null,queue=0,timer;
-const ends={gaze_x:['屏幕左','屏幕右'],gaze_y:['向下','向上'],iris_size:['小','大'],iris_hue:['深棕','青蓝'],brow_thickness:['纤细','浓厚'],lash_length:['短','长'],skin_tone:['浅','深'],skin_warmth:['冷','暖'],lip_tint:['淡','浓'],hair_volume:['贴合','蓬松'],hair_color:['墨黑','栗色'],skin_softness:['立体','柔和'],blink:['睁眼','闭眼'],jaw_open:['闭嘴','张嘴'],smile:['垂落','微笑'],brow_mood:['舒展','皱眉'],pose_amount:['中立','完整动作'],cloth_color:['青碧','暖赭']};
+const ends={gaze_x:['屏幕左','屏幕右'],gaze_y:['向下','向上'],iris_size:['小','大'],iris_hue:['深棕','青蓝'],brow_thickness:['纤细','浓厚'],lash_length:['短','长'],skin_tone:['浅','深'],skin_warmth:['冷','暖'],lip_tint:['淡','浓'],hair_volume:['贴合','蓬松'],hair_color:['墨黑','栗色'],skin_softness:['立体','柔和'],blink:['睁眼','闭眼'],jaw_open:['闭嘴','张嘴'],smile:['垂落','微笑'],brow_mood:['舒展','皱眉'],pose_amount:['中立','完整动作'],cloth_color:['青碧','暖赭'],head_yaw:['向画面左','向画面右'],head_pitch:['抬头','低头'],hand_left:['张掌','握拳'],hand_right:['张掌','握拳']};
 function status(text){
   clearTimeout(timer);$('status').textContent=text;$('status').hidden=false;
   timer=setTimeout(()=>$('status').hidden=true,3400);
@@ -14,7 +14,7 @@ function draw(){
   const box=canvas.getBoundingClientRect(),ratio=Math.min(2,1350/Math.max(box.height,box.width));
   const w=Math.max(1,Math.round(box.width*ratio)),h=Math.max(1,Math.round(box.height*ratio));
   if(canvas.width!==w||canvas.height!==h){canvas.width=w;canvas.height=h}
-  drawMesh(canvas,comparing?neutralMesh:mesh,angle,head,detail?section:'');
+  drawMesh(canvas,comparing?(pinned?.mesh??neutralMesh):mesh,angle,head,detail?section:'',zoomFactor);
   $('detail').hidden=!head;
   $('detail').setAttribute('aria-pressed',detail);
   $('detail').textContent=detail?'返回头像':'局部放大';
@@ -28,6 +28,8 @@ function update(){
   syncHair();
   syncPose();
   $('title').textContent=name;
+  $('summary').textContent=[Number(values.height_cm.toFixed(1))+' cm',poseNames[values.pose]+(values.pose_mirror?' · 反向':''),outfitNames[values.outfit]].join('　/　');
+  if(!playback)syncQueue();
   $('feet').hidden=head;
   for(const b of $('presets').children){
     const p=presets.find(x=>x.id===b.dataset.id+($('only').checked?'_face':''));
@@ -47,8 +49,8 @@ function syncGaze(){
     slider.previousElementSibling.querySelector('output').textContent=(slider.disabled?'已锁定　':'')+values[k].toFixed(2);
   }
 }
-const hairNames=['无发','侧分','挽髻','短发'];
-const hairHints=['保留头部轮廓','自然侧分层次','收束于脑后','利落短发轮廓'];
+const hairNames=['无发','侧分','挽髻','短发','高马尾'];
+const hairHints=['保留头部轮廓','自然侧分层次','收束于脑后','利落短发轮廓','高束长尾'];
 const hairCache=new Map();
 let hairTimer=0;
 function syncHair(){
@@ -92,7 +94,7 @@ function hairControl(){
     const button=document.createElement('button');button.type='button';button.dataset.style=i;
     button.className='hair-option';button.title=hairHints[i];button.setAttribute('aria-label',label+'：'+hairHints[i]);
     button.innerHTML='<canvas width="184" height="156" aria-hidden="true"></canvas><span>'+label+'</span><small>'+hairHints[i]+'</small>';
-    button.onclick=()=>{if(!locked.includes('hair_style')){values.hair_style=i;update()}};
+    button.onclick=()=>{if(!locked.includes('hair_style')){remember();values.hair_style=i;update()}};
     grid.append(button);
   });
   return panel;
@@ -107,26 +109,172 @@ function gazeControl(){
     update();
   };
   const point=e=>{const b=pad.getBoundingClientRect();set((e.clientX-b.left-b.width/2)/(b.width*.43),(b.top+b.height/2-e.clientY)/(b.height*.43))};
-  pad.onpointerdown=e=>{e.preventDefault();pad.focus();pad.setPointerCapture(e.pointerId);point(e)};
+  pad.onpointerdown=e=>{e.preventDefault();remember();pad.focus();pad.setPointerCapture(e.pointerId);point(e)};
   pad.onpointermove=e=>{if(pad.hasPointerCapture(e.pointerId))point(e)};
   pad.onpointerup=e=>{if(pad.hasPointerCapture(e.pointerId))pad.releasePointerCapture(e.pointerId)};
   pad.onkeydown=e=>{
     if(!['ArrowLeft','ArrowRight','ArrowUp','ArrowDown','Home'].includes(e.key))return;
-    e.preventDefault();const step=e.shiftKey ? .1 : .02;
+    e.preventDefault();remember();const step=e.shiftKey ? .1 : .02;
     set(e.key==='Home'?0:values.gaze_x+(e.key==='ArrowRight'?step:e.key==='ArrowLeft'?-step:0),e.key==='Home'?0:values.gaze_y+(e.key==='ArrowUp'?step:e.key==='ArrowDown'?-step:0));
   };
-  const center=panel.querySelector('#gazeCenter');center.disabled=locked.includes('gaze_x')&&locked.includes('gaze_y');center.onclick=()=>set(0,0);
+  const center=panel.querySelector('#gazeCenter');center.disabled=locked.includes('gaze_x')&&locked.includes('gaze_y');center.onclick=()=>{remember();set(0,0)};
   return panel;
 }
-const poseNames=['中立','抬臂','屈肘','提膝','弓步冲拳','金鸡独立','侧踢'];
+const poseNames=['中立','抬臂','屈肘','提膝','弓步冲拳','金鸡独立','侧踢','马步架打','虚步亮掌'];
 const outfitNames=['青色素模','交领练功服','短打'];
-let playback=0,playStart=0,playRestore=1;
-function stopPlayback(restore=true){
+let playback=0,playRestore=null;
+function stopPlayback(){
   if(!playback)return;
-  cancelAnimationFrame(playback);playback=0;
-  if(restore){values.pose_amount=playRestore;update()}
-  const b=$('playPose');if(b){b.textContent='播放一轮';b.setAttribute('aria-pressed',false)}
+  cancelAnimationFrame(playback);playback=0;playingRoutine=false;
+  values=playRestore;playRestore=null;
+  $('playQueue').textContent='播放编排';
+  update();
 }
+function play(sequence=null){
+  const poses=sequence||[values.pose],length=poses.length*17;
+  playingRoutine=!!sequence;
+  if(sequence)$('playQueue').textContent='停止编排';
+  playRestore=values;
+  let start;
+  function step(time){
+    start??=time;
+    const tick=(time-start)/125;
+    if(tick>=length){stopPlayback();return}
+    const offset=tick%17;
+    const amount=Math.min(1,offset/8,(17-offset)/8);
+    values={...playRestore,pose:poses[Math.floor(tick/17)],pose_amount:amount};
+    playback=requestAnimationFrame(step);update();
+  }
+  playback=requestAnimationFrame(step);
+  syncPose();
+}
+// History holds only editable card data and the current session's action list.
+// Playback is a temporary preview. Saving, editing or undoing restores the card first.
+let pinned=null, zoomFactor=1, routine=[], playingRoutine=false;
+const undoStack=[], redoStack=[];
+function snapshot(){
+  return {values:{...values},locked:[...locked],name,routine:[...routine]};
+}
+function refreshHistory(){
+  $('undo').disabled=!undoStack.length;$('redo').disabled=!redoStack.length;
+}
+function remember(){
+  stopPlayback();
+  const now=snapshot();
+  if(JSON.stringify(undoStack.at(-1))!==JSON.stringify(now)){
+    undoStack.push(now);if(undoStack.length>60)undoStack.shift();
+  }
+  redoStack.length=0;
+  refreshHistory();
+}
+function restore(from,to){
+  stopPlayback();
+  if(!from.length)return;
+  to.push(snapshot());
+  ({values,locked,name,routine}=from.pop());
+  controls();update();refreshHistory();syncQueue();
+}
+$('undo').onclick=()=>restore(undoStack,redoStack);
+$('redo').onclick=()=>restore(redoStack,undoStack);
+document.addEventListener('keydown',e=>{
+  if(e.target===$('nameInput') || !(e.ctrlKey||e.metaKey))return;
+  const k=e.key.toLowerCase();
+  if(k!=='z'&&k!=='y')return;
+  e.preventDefault();
+  if(k==='y'||e.shiftKey)$('redo').click();else $('undo').click();
+});
+function lockButton(k){
+  const b=document.createElement('button'),p=parameters.find(p=>p.name===k);
+  b.className='lockToggle';b.type='button';
+  const on=locked.includes(k);
+  b.textContent=on?'已锁定':'锁定';
+  b.setAttribute('aria-label',(on?'解锁':'锁定')+p.label);
+  b.setAttribute('aria-pressed',on);
+  b.onclick=()=>{
+    remember();
+    if(on)locked=locked.filter(v=>v!==k);else locked.push(k);
+    const scroll=$('controls').scrollTop;
+    controls();update();$('controls').scrollTop=scroll;
+  };
+  return b;
+}
+function discreteLocks(parent,keys){
+  const row=document.createElement('div');row.className='lockrow';
+  for(const key of keys){
+    const b=lockButton(key);
+    b.textContent=b.getAttribute('aria-label');row.append(b);
+  }
+  parent.append(row);
+}
+$('rename').onclick=()=>{
+  const f=$('nameInput');f.value=name;f.hidden=false;
+  $('title').hidden=true;$('rename').hidden=true;f.focus();f.select();
+};
+$('nameInput').onblur=e=>{
+  const next=e.target.value.trim();
+  if(next && next!==name){remember();name=next;$('title').textContent=name}
+  e.target.hidden=true;$('title').hidden=false;$('rename').hidden=false;
+};
+$('nameInput').onkeydown=e=>{
+  if(e.key==='Escape')e.target.value=name;
+  if(e.key==='Enter'||e.key==='Escape')e.target.blur();
+};
+$('pin').onclick=()=>{
+  stopPlayback();pinned={mesh,name};
+  $('pin').textContent='更新对照';status('已固定当前形象。按住对照按钮查看。');
+};
+function setZoom(v){
+  zoomFactor=Math.min(2.5,Math.max(.6,Math.round(v*10)/10));
+  $('zoomReset').textContent=Math.round(zoomFactor*100)+'%';requestDraw();
+}
+$('plus').onclick=()=>setZoom(zoomFactor+.1);
+$('minus').onclick=()=>setZoom(zoomFactor-.1);
+$('zoomReset').onclick=()=>setZoom(1);
+canvas.addEventListener('wheel',e=>{
+  if(e.ctrlKey||e.metaKey)return;
+  e.preventDefault();setZoom(zoomFactor-.1*Math.sign(e.deltaY));
+},{passive:false});
+
+function syncQueue(){
+  $('badge').textContent=routine.length?'· '+routine.length:'';
+  const list=$('queueList');list.replaceChildren();
+  routine.forEach((id,index)=>{
+    const button=document.createElement('button');
+    button.textContent=(index+1)+' '+poseNames[id]+' ×';
+    button.title='移除'+poseNames[id];
+    button.onclick=()=>{remember();routine.splice(index,1);syncQueue()};
+    list.append(button);
+  });
+  $('addPose').disabled=routine.length>=8||!values.pose;
+  for(const k of ['clearQueue','playQueue','exportQueue'])$(k).disabled=!routine.length;
+  $('duration').textContent=routine.length+'/8 式  ·  '+Number((routine.length*2.125).toFixed(3))+' 秒。编排仅保留在本页，角色卡保存单式。';
+}
+function showSequence(open){
+  $('sequence').hidden=!open;
+  $('showSequence').setAttribute('aria-expanded',open);
+  if(open)syncQueue();
+}
+$('showSequence').onclick=()=>showSequence(true);
+$('closeSequence').onclick=()=>showSequence(false);
+$('addPose').onclick=()=>{remember();if(values.pose&&routine.length<8)routine.push(values.pose);syncQueue()};
+$('example').onclick=()=>{remember();routine=[4,7,6];syncQueue()};
+$('clearQueue').onclick=()=>{remember();routine=[];syncQueue()};
+function sequenceAllowed(){
+  if(locked.includes('pose')&&routine.some(p=>p!==values.pose)||locked.includes('pose_amount')&&values.pose_amount!==1){
+    status('编排与锁定的动作或进度冲突，请先解锁。');return false;
+  }
+  return routine.length>0;
+}
+$('playQueue').onclick=()=>{
+  if(playingRoutine){stopPlayback();return}
+  stopPlayback();if(!sequenceAllowed())return;
+  if(section!=='pose'){section='pose';head=false;detail=false;controls();setZoom(1);update()}
+  play(routine);
+};
+$('exportQueue').onclick=()=>{
+  stopPlayback();
+  if(sequenceAllowed())download(model.exportGLB(mesh,routine),'glb','-sequence');
+};
 function syncPose(){
   const slider=$('pose_amount');
   if(slider){slider.value=values.pose_amount;slider.previousElementSibling.querySelector('output').textContent=(slider.disabled?'已锁定　':'')+Math.round(values.pose_amount*100)+'%'}
@@ -138,7 +286,7 @@ function choices(labels,key){
   labels.forEach((label,i)=>{
     const b=document.createElement('button');b.type='button';b.textContent=label;b.disabled=locked.includes(key);b.setAttribute('aria-pressed',values[key]===i);
     if(key==='pose')b.dataset.pose=i;
-    b.onclick=()=>{stopPlayback();values[key]=i;controls();update()};grid.append(b);
+    b.onclick=()=>{remember();values[key]=i;controls();update()};grid.append(b);
   });
   return grid;
 }
@@ -146,18 +294,17 @@ function poseControl(){
   const panel=document.createElement('div');panel.className='action-control';
   panel.innerHTML='<div class="row"><strong>武术动作</strong><button id="playPose" type="button">播放一轮</button></div><p class="control-hint">选择动作后拖动进度，或播放完整一轮。</p>';
   panel.append(choices(poseNames,'pose'));
+  const row=document.createElement('div');row.className='lockrow';
+  const mirror=document.createElement('button');
+  mirror.textContent='反向动作';mirror.setAttribute('aria-pressed',!!values.pose_mirror);mirror.disabled=locked.includes('pose_mirror');
+  mirror.onclick=()=>{remember();values.pose_mirror=1-values.pose_mirror;controls();update()};
+  row.append(mirror);
+  for(const k of ['pose','pose_mirror']){const b=lockButton(k);b.textContent=b.getAttribute('aria-label');row.append(b)}
+  panel.append(row);
   panel.querySelector('#playPose').onclick=()=>{
     if(playback){stopPlayback();return}
     if(locked.includes('pose_amount')||values.pose===0)return;
-    playRestore=values.pose_amount;playStart=0;
-    const step=time=>{
-      if(!playStart)playStart=time;
-      const t=Math.min(1,(time-playStart)/2600);
-      values.pose_amount=Math.round((.5-.5*Math.cos(2*Math.PI*t))*1000)/1000;
-      if(t>=1){playback=0;values.pose_amount=playRestore;update();return}
-      playback=requestAnimationFrame(step);update();
-    };
-    playback=requestAnimationFrame(step);syncPose();
+    play();
   };
   return panel;
 }
@@ -175,22 +322,29 @@ function controls(){
   for(const b of document.querySelectorAll('[data-section]'))b.setAttribute('aria-pressed',b.dataset.section===section);
   const group=$('controls');group.replaceChildren();
   if(section==='look')group.append(gazeControl());
-  if(section==='hair')group.append(hairControl());
+  if(section==='hair'){group.append(hairControl());discreteLocks(group,['hair_style'])}
   if(section==='pose')group.append(poseControl());
   if(section==='expression')group.append(expressionControl());
-  if(section==='wardrobe')group.append(choices(outfitNames,'outfit'));
+  if(section==='wardrobe'){group.append(choices(outfitNames,'outfit'));discreteLocks(group,['outfit'])}
   for(const p of visible()){
-    if(['hair_style','pose','outfit'].includes(p.name))continue;
+    if(p.type==='integer')continue;
     const k=p.name,field=document.createElement('div'),cm=k==='height_cm';
     field.className='field';
     const label=k==='face_shape'?'脸型 · 椭圆至方形':p.label;
     field.innerHTML='<div class="row"><label for="'+k+'">'+label+'</label><output for="'+k+'"></output></div>';
+    field.querySelector('.row').append(lockButton(k));
     const slider=document.createElement('input');slider.type='range';slider.id=k;
     slider.min=p.min;slider.max=p.max;slider.step=p.step??(cm?0.1:0.01);slider.value=values[k];
     slider.disabled=locked.includes(k);
     const show=()=>field.querySelector('output').textContent=(slider.disabled?'已锁定　':'')+(cm?values[k].toFixed(1)+' cm':k==='pose_amount'?Math.round(values[k]*100)+'%':values[k].toFixed(2));
-    slider.oninput=()=>{if(k==='pose_amount')stopPlayback(false);values[k]=+slider.value;show();update()};
-    slider.ondblclick=()=>{if(!slider.disabled){values[k]=p.default;slider.value=p.default;show();update()}};
+    let adjusting=false;
+    slider.oninput=()=>{
+      const value=+slider.value;
+      if(!adjusting){remember();adjusting=true}
+      values[k]=value;show();update()
+    };
+    slider.onchange=slider.onblur=()=>{adjusting=false};
+    slider.ondblclick=()=>{if(!slider.disabled){remember();values[k]=p.default;slider.value=p.default;show();update()}};
     field.append(slider);
     if(ends[k]){const labels=document.createElement('div');labels.className='range-ends';labels.innerHTML='<span>'+ends[k][0]+'</span><span>'+ends[k][1]+'</span>';field.append(labels)}
     show();group.append(field);
@@ -201,8 +355,8 @@ function controls(){
 }
 function replace(fields,label){
   stopPlayback();
-  if(locked.some(k=>k in fields && values[k]!==fields[k]))return status('该组合会改动锁定项。请先通过 MCP 解锁。');
-  Object.assign(values,fields);name=label;controls();update();
+  if(locked.some(k=>k in fields && values[k]!==fields[k]))return status('组合会改动锁定项。解锁后可应用。');
+  remember();Object.assign(values,fields);name=label;controls();update();
 }
 for(const p of presets.filter(p=>p.scope==='full')){
   const b=document.createElement('button');b.className='portrait';b.dataset.id=p.id;
@@ -219,9 +373,9 @@ $('only').onchange=update;
 $('neutral').onclick=()=>replace(base,'中立');
 $('reset').onclick=()=>replace(Object.fromEntries(visible().map(p=>[p.name,p.default])),name);
 for(const b of document.querySelectorAll('[data-section]'))b.onclick=()=>{
-  stopPlayback();section=b.dataset.section;head=!['body','pose','wardrobe'].includes(section);if(!head)detail=false;controls();update();
+  stopPlayback();setZoom(1);section=b.dataset.section;head=!['body','pose','wardrobe'].includes(section);if(!head)detail=false;controls();update();
 };
-$('detail').onclick=()=>{detail=!detail;requestDraw()};
+$('detail').onclick=()=>{setZoom(1);detail=!detail;requestDraw()};
 for(const b of document.querySelectorAll('[data-angle]'))b.onclick=()=>{angle=+b.dataset.angle;requestDraw()};
 canvas.onpointerdown=e=>{drag={x:e.clientX,a:angle};canvas.setPointerCapture(e.pointerId)};
 canvas.onpointermove=e=>{if(drag){angle=(drag.a+(drag.x-e.clientX)*0.52+3600)%360;requestDraw()}};
@@ -231,7 +385,7 @@ canvas.onkeydown=e=>{
 };
 function compare(value){
   comparing=value;$('compare').setAttribute('aria-pressed',value);
-  $('title').textContent=value?'中立 · 对照':name;
+  $('title').textContent=value?(pinned?.name??'中立')+' · 对照':name;
   requestDraw();
 }
 $('compare').onpointerdown=e=>{$('compare').setPointerCapture(e.pointerId);compare(true)};
@@ -239,14 +393,14 @@ $('compare').onlostpointercapture=()=>compare(false);
 $('compare').onkeydown=e=>{if(e.key===' '||e.key==='Enter'){e.preventDefault();compare(true)}};
 $('compare').onkeyup=()=>compare(false);
 window.addEventListener('blur',()=>{if(comparing)compare(false)});
-function download(blob,ext){
-  const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download='NuwaCraft-'+name.replace(/[^A-Za-z0-9_\u4e00-\u9fff-]/g,'_')+'.'+ext;
+function download(blob,ext,suffix=''){
+  const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download='NuwaCraft-'+name.replace(/[^A-Za-z0-9_\u4e00-\u9fff-]/g,'_')+suffix+'.'+ext;
   a.click();setTimeout(()=>URL.revokeObjectURL(a.href),30000);
 }
-$('glb').onclick=()=>download(model.exportGLB(mesh),'glb');
+$('glb').onclick=()=>{stopPlayback();download(model.exportGLB(mesh),'glb')};
 $('snapshot').onclick=()=>canvas.toBlob(blob=>download(blob,'png'));
 $('save').onclick=()=>{
- const card={schema_version:6,evaluator_version:'0.5.0',name,values,locked,asset_pack:{id:'mh-reference',digest:data.pack}};
+ stopPlayback();const card={schema_version:7,evaluator_version:'1.0.0',name,values,locked,asset_pack:{id:'mh-reference',digest:data.pack}};
  download(new Blob([JSON.stringify(card,null,2)],{type:'application/json'}),'json');
 };
 $('load').onclick=()=>$('file').click();
@@ -256,7 +410,7 @@ $('file').onchange=async e=>{
  try{
   if(file.size>65536)throw Error();
   const card=model.readCard(await file.text());
-  stopPlayback(false);values=card.values;locked=card.locked;name=card.name;controls();update();
+  remember();values=card.values;locked=card.locked;name=card.name;controls();update();
   status(card.migrated?'已载入旧版角色卡，新增项采用中立值，原卡保持不变':'角色卡已载入');
  }catch{status('无法读取。请检查角色卡版本、参数和资产摘要。')}
 };

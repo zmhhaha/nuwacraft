@@ -316,7 +316,7 @@ fn lash_root(mesh: &Mesh, side: usize, x: f32) -> Point {
     let (up, _) = at_x(mesh, side, x);
     root[1] += (up[1] - root[1]) * mesh.look.blink;
     root[2] = root[2].max(up[2] + 0.00055 * mesh.scale as f32 * mesh.look.blink);
-    root[2] += 0.0006 * mesh.scale as f32 * mesh.look.blink;
+    root[2] += 0.0015 * mesh.scale as f32 * mesh.look.blink;
     root
 }
 fn ocular(up: Point, down: Point, t: f32, u: f32, scale: f32, blink: f32) -> (Point, Point) {
@@ -337,7 +337,8 @@ fn iris_color(x: f32, y: f32, hue: f32) -> Point {
     };
     let fiber = (angle * 67. + r * 13. + (angle * 17.).sin() * 0.8).sin() * 0.5 + 0.5;
     let fine = (angle * 131. - r * 24.).sin() * 0.5 + 0.5;
-    let light = 0.70 + 0.27 * fiber + 0.13 * fine + 0.15 * (1. - r);
+    let crypt = (angle * 29. + (r * 31.).sin() * 0.65).sin() * 0.5 + 0.5;
+    let light = 0.64 + 0.25 * fiber + 0.12 * fine + 0.17 * crypt + 0.12 * (1. - r);
     let mut c = base.map(|v| v * light);
     let collarette = (1. - smooth(0.35, 0.58, r)) * 0.35;
     c = mix(
@@ -345,9 +346,9 @@ fn iris_color(x: f32, y: f32, hue: f32) -> Point {
         [0.43, 0.245, 0.105],
         collarette * (1. - hue.max(0.) * 0.65),
     );
-    c = mix(c, [0.042, 0.052, 0.047], smooth(0.86, 1., r) * 0.91);
-    c = mix([0.012, 0.019, 0.021], c, smooth(0.325, 0.365, r));
-    let shine = 1. - smooth(0.085, 0.145, (x + 0.28).hypot(y - 0.35));
+    c = mix(c, [0.042, 0.052, 0.047], smooth(0.83, 1., r) * 0.86);
+    c = mix([0.012, 0.019, 0.021], c, smooth(0.295, 0.335, r));
+    let shine = 1. - smooth(0.085, 0.145, ((x + 0.28) * 0.82).hypot((y - 0.35) * 1.18));
     c = mix(c, [0.96, 0.985, 0.97], shine * 0.96);
     let small = 1. - smooth(0.028, 0.063, (x - 0.26).hypot(y + 0.29));
     mix(c, [0.71, 0.83, 0.83], small * 0.65)
@@ -422,11 +423,16 @@ pub fn fit(mesh: &Mesh) -> Eyes {
                 let t = 1.09 * j as f32 / ROWS as f32 - 0.045;
                 let (p, mut n) = ocular(up, down, t, u, scale, look.blink);
                 n[0] *= sign;
-                let shadow = 0.17 * smooth(0.48, 1., t) + 0.055 * (1. - (PI * u).sin().max(0.));
+                let shadow = 0.14 * smooth(0.42, 1., t) + 0.065 * (1. - (PI * u).sin().max(0.));
+                let corner = (1. - smooth(0., 0.18, u)) + smooth(0.90, 1., u);
                 e.vertex(
                     p,
                     n,
-                    [0.91 - shadow, 0.93 - shadow * 0.95, 0.88 - shadow * 0.88],
+                    [
+                        0.86 - shadow,
+                        0.875 - shadow * 0.96 - 0.045 * corner,
+                        0.835 - shadow * 0.9 - 0.040 * corner,
+                    ],
                 );
             }
         }
@@ -453,7 +459,7 @@ pub fn fit(mesh: &Mesh) -> Eyes {
                     - 0.0018 * smooth(1., 1.18, t)
                     - 0.0018 * (1. - smooth(-0.18, 0., t)))
                     * scale;
-                p[2] -= 0.008 * look.blink.powi(4) * scale;
+                p[2] -= 0.008 * smooth(0.86, 1., look.blink).powi(4) * scale;
                 let closed = smooth(0.9, 1., look.blink);
                 p[2] = p[2] * (1. - closed) + (cu[2].min(cd[2]) - 0.01 * scale) * closed;
                 n = unit(mix(n, [0., 0., 1.], closed));
@@ -554,7 +560,10 @@ pub fn fit(mesh: &Mesh) -> Eyes {
             let envelope = (PI * u).sin().max(0.).powf(0.8);
             for edge in [-1., 1.] {
                 let mut p = root;
-                p[1] += edge * (0.000065 + 0.00020 * fullness) * envelope * scale;
+                p[1] += edge
+                    * (0.000065 + 0.00020 * fullness + 0.00012 * look.blink)
+                    * envelope
+                    * scale;
                 p[2] += if fullness < 0.001 {
                     -0.0007 * scale
                 } else {
@@ -563,7 +572,7 @@ pub fn fit(mesh: &Mesh) -> Eyes {
                 e.vertex(
                     p,
                     unit([sign * (u - 0.5) * 0.5, 0.2, 1.]),
-                    [0.19, 0.15, 0.115],
+                    mix([0.19, 0.15, 0.115], [0.115, 0.078, 0.060], look.blink),
                 );
             }
         }
@@ -601,4 +610,31 @@ pub fn fit(mesh: &Mesh) -> Eyes {
         }
     }
     e
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn partial_blinks_keep_the_iris_in_front_of_the_sclera() {
+        let pack = crate::geometry::Pack::load().unwrap();
+        for blink in [0., 0.5, 0.8, 1.] {
+            let mut mesh = pack.evaluate(0., 0.).unwrap();
+            mesh.look.blink = blink;
+            crate::expression::apply(&mut mesh);
+            let eyes = fit(&mesh);
+            let iris = eyes.points[(COLS + 1) * (ROWS + 1)];
+            let (up, down) = at_x(&mesh, 0, iris[0]);
+            if blink < 0.9 {
+                let (inner, _) = lids(&mesh, 0, 0.);
+                let (outer, _) = lids(&mesh, 0, 12.);
+                let u = (iris[0] - inner[0]) / (outer[0] - inner[0]);
+                let t = (iris[1] - down[1]) / (up[1] - down[1]);
+                let (sclera, _) = ocular(up, down, t, u, mesh.scale as f32, blink);
+                assert!(iris[2] > sclera[2], "iris buried at blink={blink}");
+            } else {
+                assert!(iris[2] < up[2] - 0.005 * mesh.scale as f32);
+            }
+        }
+    }
 }

@@ -298,12 +298,13 @@ fn make_pattern(mesh: &Mesh, outfit: u8) -> Pattern {
                 let mut offset = mul(pattern.offsets[v as usize], 0.58);
                 let p = reference[anchor];
                 if p[1] > 1.23 && p[0].abs() < 0.145 {
-                    let q = add(p, offset);
-                    offset[1] = if p[2] > 0.025 {
-                        (1.278 + 1.12 * q[0].abs()).min(1.389) - p[1]
-                    } else {
-                        1.389 - p[1]
-                    };
+                    // A lining lies immediately under its cut edge. Scaling
+                    // the body-to-cut offset pulled it back towards uncut skin,
+                    // producing wide triangular tabs beside the neck.
+                    offset = sub(
+                        pattern.offsets[v as usize],
+                        mul(mesh.normals[anchor].map(f64::from), 0.002),
+                    );
                 }
                 pattern.offsets.push(offset);
                 pattern.materials.push(2);
@@ -313,6 +314,31 @@ fn make_pattern(mesh: &Mesh, outfit: u8) -> Pattern {
         let aa = rim(a);
         let bb = rim(b);
         pattern.triangles.extend([[a, aa, b], [b, aa, bb]]);
+        let neck_edge = [a, b].iter().all(|&v| {
+            let p = reference[pattern.anchors[v as usize]];
+            p[1] > 1.23 && p[0].abs() < 0.17
+        });
+        if neck_edge {
+            // Bind the entire opening, including the back neck. The diagonal
+            // facings begin at this band, so the collar is one continuous cut.
+            let start = pattern.anchors.len() as u32;
+            for (v, lower) in [(a, false), (b, false), (a, true), (b, true)] {
+                let anchor = pattern.anchors[v as usize];
+                let mut offset = pattern.offsets[v as usize];
+                let normal = mesh.normals[anchor].map(f64::from);
+                offset = add(offset, mul(normal, 0.0025));
+                if lower {
+                    offset[1] -= 0.010;
+                }
+                pattern.anchors.push(anchor);
+                pattern.offsets.push(offset);
+                pattern.materials.push(2);
+            }
+            pattern.triangles.extend([
+                [start, start + 2, start + 1],
+                [start + 1, start + 2, start + 3],
+            ]);
+        }
     }
     split_color_bands(&mut pattern, &reference);
     // A tied sash, with two separate cloth ends in front of the tunic.
@@ -446,7 +472,7 @@ fn split_color_bands(pattern: &mut Pattern, reference: &[V]) {
             if polygon.len() < 3 {
                 continue;
             }
-            let mat = if sleeve {
+            let mat = if sleeve || tri.iter().all(|&i| old_materials[i as usize] == 2) {
                 old_materials[tri[0] as usize]
             } else {
                 mats[band]
@@ -511,38 +537,43 @@ fn lapels(pattern: &mut Pattern, reference: &[V]) {
     let mut ribbons = Vec::new();
     // Inner facing is drawn first; the longer outer diagonal overlaps it.
     for (a, b) in [
-        ([0.10f64, 1.389], [-0.045, 1.229]),
-        ([-0.10, 1.389], [0.145, 1.084]),
+        ([0.095f64, 1.384], [-0.045, 1.229]),
+        ([-0.095, 1.384], [0.145, 1.084]),
     ] {
-        let mut points = Vec::new();
-        let d = [b[0] - a[0], b[1] - a[1]];
-        let length = (d[0] * d[0] + d[1] * d[1]).sqrt();
-        let across = [-d[1] / length, d[0] / length];
-        for j in 0..=36 {
-            let t = j as f64 / 36.;
-            for side in [-1., 1.] {
-                let x = mix(a[0], b[0], t) + across[0] * side * 0.014;
-                let y = mix(a[1], b[1], t) + across[1] * side * 0.014;
-                let p = [x, y, front_z(x, y)];
-                let anchor = reference
-                    .iter()
-                    .enumerate()
-                    .min_by(|(_, a), (_, b)| {
-                        dot(sub(**a, p), sub(**a, p)).total_cmp(&dot(sub(**b, p), sub(**b, p)))
-                    })
-                    .unwrap()
-                    .0;
-                points.push((p, anchor));
+        // A cloth facing inside a narrow rolled binding reads as a sewn collar,
+        // rather than two flat decorative stripes crossing over the chest.
+        for inset in [false, true] {
+            let mut points = Vec::new();
+            let d = [b[0] - a[0], b[1] - a[1]];
+            let length = (d[0] * d[0] + d[1] * d[1]).sqrt();
+            let across = [-d[1] / length, d[0] / length];
+            for j in 0..=36 {
+                let t = j as f64 / 36.;
+                for side in [-1., 1.] {
+                    let width = if inset { 0.0105 } else { 0.015 } * smooth(t / 0.10);
+                    let x = mix(a[0], b[0], t) + across[0] * side * width;
+                    let y = mix(a[1], b[1], t) + across[1] * side * width;
+                    let p = [x, y, front_z(x, y) + if inset { 0.0015 } else { 0. }];
+                    let anchor = reference
+                        .iter()
+                        .enumerate()
+                        .min_by(|(_, a), (_, b)| {
+                            dot(sub(**a, p), sub(**a, p)).total_cmp(&dot(sub(**b, p), sub(**b, p)))
+                        })
+                        .unwrap()
+                        .0;
+                    points.push((p, anchor));
+                }
             }
+            ribbons.push((points, if inset { 0 } else { 2 }));
         }
-        ribbons.push(points);
     }
-    for points in ribbons {
+    for (points, material) in ribbons {
         let start = pattern.anchors.len() as u32;
         for (p, anchor) in points {
             pattern.anchors.push(anchor);
             pattern.offsets.push(sub(p, reference[anchor]));
-            pattern.materials.push(2);
+            pattern.materials.push(material);
         }
         for j in 0..36 {
             let a = start + j * 2;
@@ -622,7 +653,7 @@ pub fn tint(mesh: &mut Mesh, outfit: u8) {
         0.587 + 0.158 * light - 0.34 * deep - 0.064 * l.skin_warmth,
     ];
     for (i, p) in patterns().reference.iter().enumerate() {
-        if p[1] < 1.408 {
+        if p[1] < 1.46 {
             mesh.colors[i] = skin.map(|c| c.clamp(0.015, 1.));
         }
     }
@@ -643,7 +674,10 @@ pub fn dress(mesh: &Mesh, outfit: u8, cloth_color: f32) -> Outfit {
         .iter()
         .zip(&pattern.offsets)
         .map(|(&id, off)| {
-            std::array::from_fn(|k| (f64::from(mesh.positions[id][k]) + off[k] * mesh.scale) as f32)
+            let ease = fit_ease(mesh, id);
+            std::array::from_fn(|k| {
+                (f64::from(mesh.positions[id][k]) + off[k] * mesh.scale * ease) as f32
+            })
         })
         .collect();
     let mut normals = vec![[0f64; 3]; positions.len()];
@@ -678,10 +712,38 @@ pub fn dress(mesh: &Mesh, outfit: u8, cloth_color: f32) -> Outfit {
     }
 }
 
+// Preserve the neutral cut and add a little extra fabric when a body section
+// grows. One factor per canonical anchor keeps material seams exactly welded.
+fn fit_ease(mesh: &Mesh, id: usize) -> f64 {
+    let reference = patterns().reference[id];
+    if reference[1] < 0.145 || reference[1] > 1.40 {
+        return 1.;
+    }
+    let current = mesh.positions[id].map(|v| f64::from(v) / mesh.scale);
+    let center = if is_arm(reference) {
+        arm(reference).1
+    } else if reference[1] < 0.84 {
+        [
+            (if reference[0] == 0. {
+                0.
+            } else {
+                reference[0].signum()
+            }) * (0.1104 + (0.8654 - reference[1]) * 0.151),
+            reference[1],
+            0.02,
+        ]
+    } else {
+        [0., reference[1], 0.014]
+    };
+    let radius = |p: V| ((p[0] - center[0]).powi(2) + (p[2] - center[2]).powi(2)).sqrt();
+    (1. + 0.5 * (radius(current) / radius(reference).max(0.025) - 1.).max(0.)).min(1.3)
+}
+
 /// Compact neutral garment guides consumed by studio-wardrobe.js.
 pub fn data() -> Value {
     let p = patterns();
-    json!({"skin":p.reference.iter().map(|v|u8::from(v[1]<1.408)).collect::<Vec<_>>(),
+    json!({"reference":p.reference.iter().flatten().copied().collect::<Vec<_>>(),
+        "skin":p.reference.iter().map(|v|u8::from(v[1]<1.46)).collect::<Vec<_>>(),
         "outfits":p.outfits.iter().map(|o|json!({
             "offsets":o.offsets.iter().flatten().copied().collect::<Vec<_>>(),
             "anchors":o.anchors,"materials":o.materials,
@@ -694,6 +756,56 @@ pub fn data() -> Value {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn v10_extreme_proportions_keep_garments_finite_and_seams_welded() {
+        let pack = Pack::load().unwrap();
+        let keys = [
+            "neck_width",
+            "chest_width",
+            "waist_width",
+            "hip_width",
+            "arm_girth",
+            "thigh_girth",
+            "calf_girth",
+            "torso_depth",
+        ];
+        for bits in [0u16, 255, 85, 170, 15, 240] {
+            let values = BTreeMap::from(keys.map(|k| {
+                let i = keys.iter().position(|n| *n == k).unwrap();
+                (k.into(), if bits & (1 << i) == 0 { -1. } else { 1. })
+            }));
+            let mesh = pack.shape(&values).unwrap();
+            for style in [1, 2] {
+                let cloth = dress(&mesh, style, 0.);
+                assert!(cloth
+                    .positions
+                    .iter()
+                    .flatten()
+                    .chain(cloth.normals.iter().flatten())
+                    .all(|x| x.is_finite()));
+                assert!(cloth
+                    .normals
+                    .iter()
+                    .all(|n| (dot(n.map(f64::from), n.map(f64::from)) - 1.).abs() < 1e-5));
+                let mut seams = BTreeMap::new();
+                for (i, &g) in patterns().outfits[style as usize - 1]
+                    .smooth
+                    .iter()
+                    .enumerate()
+                {
+                    if let Some(&j) = seams.get(&g) {
+                        assert_eq!(
+                            cloth.positions[i], cloth.positions[j],
+                            "opened seam at {bits}"
+                        );
+                    } else {
+                        seams.insert(g, i);
+                    }
+                }
+                assert!(cloth.positions.iter().all(|p| p[1] >= -1e-7));
+            }
+        }
+    }
     #[test]
     fn neutral_study_stays_untouched() {
         let mut m = Pack::load().unwrap().evaluate(0., 0.).unwrap();
@@ -748,8 +860,9 @@ mod tests {
             for (i, &anchor) in o.anchors.iter().enumerate() {
                 for k in 0..3 {
                     let expected = (f64::from(mesh.positions[anchor][k])
-                        + p["offsets"][i * 3 + k].as_f64().unwrap() * mesh.scale)
-                        as f32;
+                        + p["offsets"][i * 3 + k].as_f64().unwrap()
+                            * mesh.scale
+                            * fit_ease(&mesh, anchor)) as f32;
                     assert_eq!(expected, o.positions[i][k]);
                 }
             }

@@ -21,6 +21,8 @@ OLD_KEYS = "face_shape face_width cheeks eye_spacing jaw_width chin_depth nose_w
 NEW_KEYS = "gaze_x gaze_y iris_size iris_hue brow_thickness lash_length skin_tone skin_warmth lip_tint".split()
 V023_KEYS = "hair_style hair_volume hair_color skin_softness".split()
 ACTION_KEYS = "blink jaw_open smile brow_mood pose pose_amount outfit cloth_color".split()
+BODY_KEYS = "neck_width chest_width waist_width hip_width arm_girth thigh_girth calf_girth torso_depth".split()
+DIRECTION_KEYS = "pose_mirror head_yaw head_pitch hand_left hand_right".split()
 PACK_DIGEST = "cc06e51f227b2d5dd06f66806dcbf3314bfd49536348849e3c3f3b4b80124a02"
 
 
@@ -150,7 +152,8 @@ class Acceptance(unittest.TestCase):
         }
         old_keys = set().union(*groups.values())
         self.assertEqual(len(old_keys), 50)
-        all_keys = old_keys | set(NEW_KEYS) | set(V023_KEYS) | set(ACTION_KEYS)
+        groups["body"].update(BODY_KEYS)
+        all_keys = old_keys | set(NEW_KEYS) | set(V023_KEYS) | set(ACTION_KEYS) | set(BODY_KEYS) | set(DIRECTION_KEYS)
         with tempfile.TemporaryDirectory(prefix="nuwacraft-v021-") as tmp:
             root = pathlib.Path(tmp).resolve()
             client = Client(BINARY, root)
@@ -158,7 +161,7 @@ class Acceptance(unittest.TestCase):
                 listing = client.ok("list_parameters", pack_id="mh-reference")
                 all_params = {p["name"]: p for p in listing["parameters"]}
                 self.assertEqual(set(all_params), all_keys)
-                self.assertEqual([p["name"] for p in listing["parameters"]], OLD_KEYS + NEW_KEYS + V023_KEYS + ACTION_KEYS)
+                self.assertEqual([p["name"] for p in listing["parameters"]], OLD_KEYS + NEW_KEYS + V023_KEYS + ACTION_KEYS + BODY_KEYS + DIRECTION_KEYS)
                 self.assertEqual(listing["digest"], PACK_DIGEST)
                 for key in NEW_KEYS:
                     p = all_params[key]
@@ -166,7 +169,7 @@ class Acceptance(unittest.TestCase):
                     self.assertEqual(p["group"], "look" if key in NEW_KEYS[:6] else "skin")
                 for key in V023_KEYS:
                     p = all_params[key]
-                    self.assertEqual((p["min"], p["max"], p["default"]), (0, 3, 0) if key == "hair_style" else (-1, 1, 0), key)
+                    self.assertEqual((p["min"], p["max"], p["default"]), (0, 4, 0) if key == "hair_style" else (-1, 1, 0), key)
                     self.assertEqual(p["group"], "skin" if key == "skin_softness" else "hair")
                 for group, keys in (("look", NEW_KEYS[:6]), ("skin", NEW_KEYS[6:] + ["skin_softness"]), ("hair", V023_KEYS[:3])):
                     result = client.ok("list_parameters", pack_id="mh-reference", group=group)
@@ -218,8 +221,8 @@ class Acceptance(unittest.TestCase):
                 saved = client.ok("save_character", character_id=cid, revision=get()["revision"])
                 cards = root / "cards"
                 card = json.loads((cards / (saved["card_id"] + ".json")).read_bytes())
-                self.assertEqual(card["schema_version"], 6)
-                self.assertEqual(card["evaluator_version"], "0.5.0")
+                self.assertEqual(card["schema_version"], 7)
+                self.assertEqual(card["evaluator_version"], "1.0.0")
                 self.assertEqual(card["asset_pack"]["digest"], PACK_DIGEST)
                 self.assertEqual(set(card["values"]), all_keys)
                 source = pathlib.Path(__file__).resolve().parent.parent / "docs" / "samples" / "card.json"
@@ -237,7 +240,12 @@ class Acceptance(unittest.TestCase):
                                 values={k: card["values"][k] for k in OLD_KEYS + NEW_KEYS}, locked=["face_width"])
                 legacy04["values"].update(face_width=0.4, iris_hue=-0.3)
                 legacy05 = dict(card, schema_version=5, evaluator_version="0.2.3", values={k: card["values"][k] for k in OLD_KEYS + NEW_KEYS + V023_KEYS}, locked=["hair_style"])
-                for label, old in (("v01", legacy01), ("v02", legacy02), ("v021", legacy03), ("v022", legacy04), ("v023", legacy05)):
+                legacy06 = dict(card, schema_version=6, evaluator_version="0.5.0", values={k: card["values"][k] for k in OLD_KEYS + NEW_KEYS + V023_KEYS + ACTION_KEYS}, locked=["pose"])
+                for bad_key, bad_value in (("hair_style", 4), ("pose", 7)):
+                    invalid = dict(legacy06, values=dict(legacy06["values"], **{bad_key: bad_value}))
+                    (cards / "invalid-v05.json").write_text(json.dumps(invalid), encoding="utf-8")
+                    client.error("load_character", card_id="invalid-v05")
+                for label, old in (("v05", legacy06), ("v01", legacy01), ("v02", legacy02), ("v021", legacy03), ("v022", legacy04), ("v023", legacy05)):
                     path = cards / (label + ".json")
                     raw = json.dumps(old, ensure_ascii=False).encode("utf-8")
                     path.write_bytes(raw)
@@ -257,6 +265,35 @@ class Acceptance(unittest.TestCase):
             finally:
                 client.close()
 
+    def test_v10_sequence(self):
+        with tempfile.TemporaryDirectory(prefix="nuwacraft-v10-") as tmp:
+            root = pathlib.Path(tmp).resolve()
+            client = Client(BINARY, root)
+            try:
+                params = {p["name"]: p for p in client.ok("list_parameters", pack_id="mh-reference")["parameters"]}
+                for key in BODY_KEYS + DIRECTION_KEYS:
+                    p = params[key]
+                    self.assertEqual((p["min"], p["max"], p["default"]), (0, 1, 0) if key == "pose_mirror" else (-1, 1, 0), key)
+                self.assertEqual(params["pose"]["max"], 8)
+                state = client.ok("create_character", pack_id="mh-reference", name="sequence", values={"pose_mirror": 1, "head_yaw": .4, "hand_left": .6, "hand_right": -.3})
+                args = dict(character_id=state["character_id"], revision=state["revision"], format="glb")
+                for sequence in ([], [0], [9], [1.5], [1]*9, "4"):
+                    client.error("export_character", sequence=sequence, **args)
+                out = client.ok("export_character", sequence=[4, 7, 6], **args)
+                doc, _ = glb_accessors(pathlib.Path(url2pathname(urlsplit(out["uri"]).path)).read_bytes())
+                self.assertEqual(len(doc["animations"]), 1)
+                for sampler in doc["animations"][0]["samplers"]:
+                    self.assertEqual(doc["accessors"][sampler["input"]]["count"], 52)
+                    self.assertEqual(doc["accessors"][sampler["output"]]["count"], 52)
+                for key, value in (("pose", 4), ("mirror", 1), ("headYaw", .4), ("handLeft", .6), ("handRight", -.3)):
+                    self.assertAlmostEqual(doc["extras"]["nuwacraft"][key], value, places=6)
+                first = client.ok("edit_character", character_id=state["character_id"], if_revision=state["revision"], values={"pose": 4, "pose_amount": 1})
+                reference = client.ok("export_character", character_id=state["character_id"], revision=first["revision"], format="glb")
+                first_doc, _ = glb_accessors(pathlib.Path(url2pathname(urlsplit(reference["uri"]).path)).read_bytes())
+                self.assertEqual(doc["nodes"], first_doc["nodes"], "sequence scene must freeze the first pose")
+            finally:
+                client.close()
+
     def test_v05_action_skin_and_animation(self):
         with tempfile.TemporaryDirectory(prefix="nuwacraft-v05-") as tmp:
             root = pathlib.Path(tmp).resolve()
@@ -272,7 +309,7 @@ class Acceptance(unittest.TestCase):
                     result = client.ok("export_character", character_id=cid, revision=get()["revision"], format="glb")
                     return glb_accessors(pathlib.Path(url2pathname(urlsplit(result["uri"]).path)).read_bytes())
                 self.assertEqual(state["values"]["pose_amount"], 1)
-                for values in ({"pose": -1}, {"pose": 7}, {"pose": 0.5}, {"outfit": 3}, {"outfit": 0.5}, {"blink": -0.1}, {"jaw_open": 1.1}, {"pose_amount": 1.1}, {"smile": -1.1}, {"brow_mood": 1.1}, {"cloth_color": 1.1}):
+                for values in ({"pose": -1}, {"pose": 9}, {"pose": 0.5}, {"outfit": 3}, {"outfit": 0.5}, {"blink": -0.1}, {"jaw_open": 1.1}, {"pose_amount": 1.1}, {"smile": -1.1}, {"brow_mood": 1.1}, {"cloth_color": 1.1}):
                     before = get()
                     client.error("edit_character", character_id=cid, if_revision=before["revision"], values=values)
                     self.assertEqual(get(), before)
@@ -281,7 +318,7 @@ class Acceptance(unittest.TestCase):
                 self.assertEqual(len(neutral["nodes"]), 165)
                 self.assertEqual(len(neutral["cameras"]), 1)
                 self.assertNotIn("animations", neutral)
-                self.assertEqual(neutral["extras"]["nuwacraft"]["version"], "0.5.0")
+                self.assertEqual(neutral["extras"]["nuwacraft"]["version"], "1.0.0")
                 for prim in neutral["meshes"][0]["primitives"]:
                     a = prim["attributes"]
                     self.assertTrue({"POSITION", "NORMAL", "COLOR_0", "JOINTS_0", "WEIGHTS_0"} <= a.keys())
@@ -340,7 +377,7 @@ class Acceptance(unittest.TestCase):
                     return doc, read
                 for key in V023_KEYS:
                     self.assertEqual(state["values"][key], 0)
-                for invalid in ({"hair_style": -1}, {"hair_style": 4}, {"hair_style": 0.5},
+                for invalid in ({"hair_style": -1}, {"hair_style": 5}, {"hair_style": 0.5},
                                 {"hair_style": 2.5}, {"hair_volume": 1.01},
                                 {"hair_color": -1.01}, {"skin_softness": 1.01}):
                     before = get()
@@ -350,7 +387,7 @@ class Acceptance(unittest.TestCase):
                 self.assertEqual(len(doc["meshes"][0]["primitives"]), 2)
                 body, eyes = read(0), read(3)
                 self.assertGreater(len(body), 13380)
-                for style in (1, 2, 3):
+                for style in (1, 2, 3, 4):
                     edit({"hair_style": style})
                     doc, read = export()
                     prim = doc["meshes"][0]["primitives"]
@@ -479,7 +516,7 @@ class Acceptance(unittest.TestCase):
         parameters = {"shoulder_width", "nose_width", "face_width", "face_shape", "cheeks",
                       "eye_spacing", "jaw_width", "chin_depth", "nose_depth", "mouth_width",
                       "arm_length", "leg_length", "height_cm"}
-        body_parameters = {"shoulder_width", "arm_length", "leg_length", "height_cm"}
+        body_parameters = {"shoulder_width", "arm_length", "leg_length", "height_cm"} | set(BODY_KEYS)
         with tempfile.TemporaryDirectory(prefix="nuwacraft-v02-") as tmp:
             root = pathlib.Path(tmp).resolve()
             client = Client(BINARY, root)

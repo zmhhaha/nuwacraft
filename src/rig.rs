@@ -312,7 +312,21 @@ pub fn solve(mesh: &Mesh, pose: u8, amount: f32) -> Rig {
     } else {
         1.
     };
-    if pose == 0 || pose > 6 || amount == 0. {
+    let pose = if pose <= 8 { pose } else { 0 };
+    let amount = if pose == 0 { 0. } else { amount };
+    // Smooth endpoint acceleration while preserving all authored intermediate frames.
+    let amount = amount * amount * (3. - 2. * amount);
+    let mirror = if mesh.look.pose_mirror == 1 { -1. } else { 1. };
+    let control = |v: f32| if v.is_finite() { v.clamp(-1., 1.) } else { 0. };
+    let extra_yaw = control(mesh.look.head_yaw) * 55.;
+    // Positive pitch is a nod down; the character faces +Z.
+    let extra_pitch = control(mesh.look.head_pitch) * 35.;
+    if amount == 0.
+        && extra_yaw == 0.
+        && extra_pitch == 0.
+        && control(mesh.look.hand_left) == 0.
+        && control(mesh.look.hand_right) == 0.
+    {
         return rig;
     }
     let index = |name: &str| p.indices[name];
@@ -331,12 +345,21 @@ pub fn solve(mesh: &Mesh, pose: u8, amount: f32) -> Rig {
             .map(|v| v[1])
             .fold(f32::INFINITY, f32::min);
     let (offset, lower, lean, yaw, hip_yaw, head_yaw) = match pose {
+        7 => (0., 0.76, 0., -10., 0., -18.),
+        8 => (-0.055, 0.84, -3., 24., 12., 38.),
         4 => (-0.045, 0.77, -8., 15., 21., 25.),
         5 => (-0.068, 0.985, 3., 16., 8., 22.),
         6 => (-0.096, 0.98, 25., 7., -5., 24.),
         3 => (-0.055, 0.985, 0., 0., 0., 0.),
         _ => (0., 1., 0., 0., 0., 0.),
     };
+    let (offset, lean, yaw, hip_yaw, head_yaw) = (
+        offset * mirror,
+        lean * mirror,
+        yaw * mirror,
+        hip_yaw * mirror,
+        head_yaw * mirror,
+    );
     let center = mix(mid, [mid[0] + offset * h, mid[1] * lower, mid[2]], amount);
     let body_q = slerp(
         ID,
@@ -368,7 +391,8 @@ pub fn solve(mesh: &Mesh, pose: u8, amount: f32) -> Rig {
         }
     };
     for (side, sign) in [(".L", 1.), (".R", -1.)] {
-        let left = sign > 0.;
+        let authored_sign = sign * mirror;
+        let left = authored_sign > 0.;
         let sh = get(&format!("upperarm01{side}"));
         let el = get(&format!("lowerarm01{side}"));
         let wr = get(&format!("wrist{side}"));
@@ -376,7 +400,21 @@ pub fn solve(mesh: &Mesh, pose: u8, amount: f32) -> Rig {
         let knee = get(&format!("lowerleg01{side}"));
         let ankle = get(&format!("foot{side}"));
         let foot = sub(tails[index(&format!("foot{side}"))], ankle);
-        let (upper, lower, hand) = match pose {
+        let sign = authored_sign;
+        let (mut upper, mut lower, mut hand) = match pose {
+            0 => (
+                sub(el, sh),
+                sub(wr, el),
+                sub(get(&format!("finger3-1{side}")), wr),
+            ),
+            7 if left => ([0.58, 0.50, 0.64], [-0.36, 0.84, 0.42], [-0.18, 0.94, 0.28]),
+            7 => ([-0.52, -0.20, 0.83], [0.14, 0.08, 0.99], [0.12, 0.06, 0.99]),
+            8 if left => ([0.70, 0.57, 0.42], [0.28, 0.91, 0.30], [0.04, 0.98, 0.20]),
+            8 => (
+                [-0.61, -0.68, 0.40],
+                [0.42, -0.78, 0.46],
+                [0.64, -0.54, 0.55],
+            ),
             1 => (
                 [sign * 0.84, 0.53, 0.10],
                 [sign * 0.72, 0.69, 0.10],
@@ -403,6 +441,12 @@ pub fn solve(mesh: &Mesh, pose: u8, amount: f32) -> Rig {
             6 if left => ([0.83, -0.48, 0.32], [0.30, 0.88, 0.42], [0.25, 0.95, 0.15]),
             _ => ([-0.38, -0.90, 0.20], [0.90, 0.35, 0.35], [0.88, 0.50, 0.12]),
         };
+        if pose != 0 {
+            upper[0] *= mirror;
+            lower[0] *= mirror;
+            hand[0] *= mirror;
+        }
+        let sign = sign * mirror;
         // Scapulohumeral rhythm: upward clavicle/scapula rotation shares about
         // one third of the arm elevation. The shoulder girdle keeps its length.
         let elevation = unit(upper)[1].asin() - unit(sub(el, sh))[1].asin();
@@ -467,7 +511,7 @@ pub fn solve(mesh: &Mesh, pose: u8, amount: f32) -> Rig {
         let a = len(sub(knee, hip));
         let b = len(sub(ankle, knee));
         let (qknee, qankle, foot_q) = if left && matches!(pose, 3 | 5 | 6) {
-            let (thigh, shin, tip) = match pose {
+            let (mut thigh, mut shin, mut tip) = match pose {
                 3 => ([0.35, 0.55, 0.76], [-0.20, -0.97, -0.12], [0., -0.65, 0.76]),
                 5 => (
                     [0.82, 0.38, 0.55],
@@ -476,6 +520,9 @@ pub fn solve(mesh: &Mesh, pose: u8, amount: f32) -> Rig {
                 ),
                 _ => ([0.94, 0.34, 0.06], [1., 0.16, 0.04], [-0.12, 0.98, 0.15]),
             };
+            thigh[0] *= mirror;
+            shin[0] *= mirror;
+            tip[0] *= mirror;
             let k = add(
                 qhip,
                 direction(qr(hip_q, sub(knee, hip)), mul(unit(thigh), a), amount),
@@ -487,14 +534,28 @@ pub fn solve(mesh: &Mesh, pose: u8, amount: f32) -> Rig {
             (k, an, slerp(ID, align(foot, tip), amount))
         } else {
             let dest = match pose {
-                4 if left => [0.26 * h, ankle[1], 0.045 * h],
-                4 => [-0.43 * h, ankle[1], -0.065 * h],
+                4 if left => [mirror * 0.26 * h, ankle[1], 0.045 * h],
+                4 => [-mirror * 0.43 * h, ankle[1], -0.065 * h],
+                7 => [sign * 0.24 * h, ankle[1], 0.015 * h],
+                8 if left => [mirror * 0.12 * h, ankle[1], 0.17 * h],
+                8 => ankle,
                 // A planted support foot stays in its original world frame;
                 // the pelvis shifts over it rather than sliding it inward.
                 3 | 5 | 6 => ankle,
                 _ => ankle,
             };
             let mut an = mix(ankle, dest, amount);
+            if pose == 8 && left {
+                // Foot bones stop before the tips of the toes. Use the actual
+                // plantar surface so the supporting heel never lifts off.
+                let pitch = axis([1., 0., 0.], 18. * amount);
+                an[1] = mesh
+                    .positions
+                    .iter()
+                    .filter(|p| p[0] * sign > 0. && p[1] < ankle[1])
+                    .map(|p| -qr(pitch, sub(*p, ankle))[1])
+                    .fold(0., f32::max);
+            }
             // Keep the sole height even for extreme limb-length morphs.
             let reach = (a + b) * 0.9999;
             let dy = qhip[1] - an[1];
@@ -507,7 +568,11 @@ pub fn solve(mesh: &Mesh, pose: u8, amount: f32) -> Rig {
             }
             let line = unit(sub(ankle, hip));
             let rest_pole = unit(sub(sub(knee, hip), mul(line, dot(sub(knee, hip), line))));
-            let authored_pole = if pose == 4 {
+            let mut authored_pole = if pose == 7 {
+                [sign * 0.65, 0., 1.]
+            } else if pose == 8 {
+                [sign * 0.25, 0., 1.]
+            } else if pose == 4 {
                 if left {
                     [1., 0., 0.55]
                 } else {
@@ -516,14 +581,29 @@ pub fn solve(mesh: &Mesh, pose: u8, amount: f32) -> Rig {
             } else {
                 [0.1, 0., 1.]
             };
+            if pose == 4 {
+                authored_pole[0] *= mirror;
+            }
             let pole = direction(rest_pole, unit(authored_pole), amount);
             let k = hinge(qhip, an, pole, a, b);
             let turn = match pose {
-                4 if left => 60.,
-                4 => -35.,
+                4 if left => mirror * 60.,
+                4 => -mirror * 35.,
+                7 => sign * 18.,
+                8 if left => mirror * 12.,
                 _ => 0.,
             };
-            (k, an, axis([0., 1., 0.], turn * amount))
+            (
+                k,
+                an,
+                qm(
+                    axis([0., 1., 0.], turn * amount),
+                    axis(
+                        [1., 0., 0.],
+                        if pose == 8 && left { 18. * amount } else { 0. },
+                    ),
+                ),
+            )
         };
         set_segment(
             &mut targets,
@@ -548,7 +628,7 @@ pub fn solve(mesh: &Mesh, pose: u8, amount: f32) -> Rig {
         targets.insert(format!("foot{side}"), (qankle, foot_q));
     }
     let grip = amount
-        * if matches!(pose, 2 | 3 | 4 | 6) {
+        * if matches!(pose, 2 | 3 | 4 | 6 | 7) {
             1.
         } else {
             0.
@@ -568,7 +648,10 @@ pub fn solve(mesh: &Mesh, pose: u8, amount: f32) -> Rig {
                 add(qneck, qr(body_q, sub(r, neck))),
                 qm(
                     axis([0., 0., 1.], lean * 0.25 * amount),
-                    axis([0., 1., 0.], head_yaw * amount),
+                    qm(
+                        axis([0., 1., 0.], head_yaw * amount + extra_yaw),
+                        axis([1., 0., 0.], extra_pitch),
+                    ),
                 ),
             )
         } else if let Some(&(pos, q)) = targets.get(name) {
@@ -581,7 +664,17 @@ pub fn solve(mesh: &Mesh, pose: u8, amount: f32) -> Rig {
         } else {
             (torso(r), body_q)
         };
-        if name.starts_with("finger") && grip > 0. {
+        let manual = if name.ends_with(".L") {
+            control(mesh.look.hand_left)
+        } else {
+            control(mesh.look.hand_right)
+        };
+        let grip = if manual >= 0. {
+            grip + (1. - grip) * manual
+        } else {
+            grip * (1. + manual)
+        };
+        if name.starts_with("finger") && (grip > 0. || manual < 0.) {
             let side = &name[name.len() - 2..];
             let digit = name.as_bytes()[6] - b'0';
             let phalanx = (name.as_bytes()[8] - b'1') as usize;
@@ -617,6 +710,17 @@ pub fn solve(mesh: &Mesh, pose: u8, amount: f32) -> Rig {
             } else {
                 let curl = axis(cross(long, palm), [68., 158., 228.][phalanx] * grip);
                 qm(curl, slerp(ID, align(original, long), grip))
+            };
+            let correction = if manual < 0. {
+                // Straighten each phalanx into the palm frame without scaling bones.
+                let open = if digit == 1 {
+                    ID
+                } else {
+                    align(original, long)
+                };
+                slerp(correction, open, -manual)
+            } else {
+                correction
             };
             rotation = qm(rig.bones[wrist_i].rotation, correction);
             posed = transformed(&rig.bones[p.bones[i].parent.unwrap()], r);
@@ -661,7 +765,7 @@ mod tests {
     #[test]
     fn poses_keep_segment_lengths_and_ground_contact() {
         let mesh = Geometry::load().unwrap().evaluate(0., 0.).unwrap();
-        for pose in 0..=6 {
+        for pose in 0..=8 {
             for amount in [0., 0.01, 0.25, 0.5, 1.] {
                 let rig = solve(&mesh, pose, amount);
                 for b in &rig.bones {
@@ -699,12 +803,69 @@ mod tests {
     #[test]
     fn neutral_is_identity_and_motion_is_continuous() {
         let mesh = Geometry::load().unwrap().evaluate(0., 0.).unwrap();
-        for pose in 0..=6 {
+        for pose in 0..=8 {
             let zero = solve(&mesh, pose, 0.);
             let tiny = solve(&mesh, pose, 0.0001);
             for (i, &v) in mesh.positions.iter().enumerate() {
                 assert!(len(sub(skin_point(&zero, i, v), v)) < 1e-6);
                 assert!(len(sub(skin_point(&tiny, i, v), v)) < 0.001);
+            }
+        }
+    }
+    #[test]
+    fn independent_controls_and_mirrored_poses_preserve_rigid_segments() {
+        let mut mesh = Geometry::load().unwrap().evaluate(0., 0.).unwrap();
+        for mirror in [0, 1] {
+            mesh.look.pose_mirror = mirror;
+            mesh.look.head_yaw = 0.6;
+            mesh.look.head_pitch = -0.4;
+            mesh.look.hand_left = 1.;
+            mesh.look.hand_right = -1.;
+            for pose in 0..=8 {
+                for amount in [0., 0.5, 1.] {
+                    let rig = solve(&mesh, pose, amount);
+                    assert!(rig.bones[rig.head].rotation != ID);
+                    for side in [".L", ".R"] {
+                        for (a, b) in [
+                            ("upperarm01", "lowerarm01"),
+                            ("lowerarm01", "wrist"),
+                            ("upperleg01", "lowerleg01"),
+                            ("lowerleg01", "foot"),
+                        ] {
+                            let a = &rig.bones[pack().indices[&format!("{a}{side}")]];
+                            let b = &rig.bones[pack().indices[&format!("{b}{side}")]];
+                            assert!(
+                                (len(sub(a.rest, b.rest)) - len(sub(a.posed, b.posed))).abs()
+                                    < 3e-4
+                            );
+                        }
+                    }
+                    assert!(rig.bones.iter().all(|b| b
+                        .posed
+                        .iter()
+                        .chain(&b.rotation)
+                        .all(|v| v.is_finite())));
+                }
+            }
+        }
+    }
+    #[test]
+    fn empty_stance_keeps_the_supporting_sole_on_the_floor() {
+        let mut mesh = Geometry::load().unwrap().evaluate(0., 0.).unwrap();
+        for mirror in [0, 1] {
+            mesh.look.pose_mirror = mirror;
+            for step in 0..=8 {
+                let rig = solve(&mesh, 8, step as f32 / 8.);
+                for side in [-1., 1.] {
+                    let min = mesh
+                        .positions
+                        .iter()
+                        .enumerate()
+                        .filter(|(_, v)| v[0] * side > 0. && v[1] < 0.12)
+                        .map(|(i, &p)| skin_point(&rig, i, p)[1])
+                        .fold(f32::INFINITY, f32::min);
+                    assert!(min.abs() < 0.0001, "step {step}, side {side}, y={min}");
+                }
             }
         }
     }

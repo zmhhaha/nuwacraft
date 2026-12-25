@@ -201,7 +201,12 @@ impl Scene {
                     .map(|t| t.map(|v| v + part.start as u32)),
             );
         }
-        if out.look.pose == 0 || out.look.pose_amount == 0. {
+        if (out.look.pose == 0 || out.look.pose_amount == 0.)
+            && out.look.head_yaw == 0.
+            && out.look.head_pitch == 0.
+            && out.look.hand_left == 0.
+            && out.look.hand_right == 0.
+        {
             return out;
         }
         for i in 0..out.positions.len() {
@@ -264,10 +269,10 @@ impl Scene {
             .positions
             .iter()
             .any(|p| p[0].abs() > 1.2 || p[1] < -0.18 || p[1] > 2.22);
-        json!({"version":"0.5.0","pose":look.pose,"amount":look.pose_amount,"outfit":look.outfit,"garmentPaletteSrgb":palette,
+        json!({"version":env!("CARGO_PKG_VERSION"),"mirror":look.pose_mirror,"headYaw":look.head_yaw,"headPitch":look.head_pitch,"handLeft":look.hand_left,"handRight":look.hand_right,"pose":look.pose,"amount":look.pose_amount,"outfit":look.outfit,"garmentPaletteSrgb":palette,
           "frame":if look.pose>0 && look.pose_amount>0. {8}else{0},
           "seconds":if look.pose>0 && look.pose_amount>0. {1.0}else{0.0},
-          "hand":if [2,3,4,6].contains(&look.pose) && look.pose_amount>0. {"closing"}else{"open"},
+          "hand":if [2,3,4,6,7].contains(&look.pose) && look.pose_amount>0. {"closing"}else{"open"},
           "units":"m","up":"+Y","front":"+Z","jointSpace":"world","orientation":"xyzw","joints":bones,"feet":feet,
           "camera":{"width":1000,"height":1000,"span":2.4,"center":[0.,1.02,0.],"near":0.01,"far":10.,"outside":outside,
             "layout":"column-major","view":[1,0,0,0,0,1,0,0,0,0,1,0,0,-1.02,-4,1],

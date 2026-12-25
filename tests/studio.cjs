@@ -1,7 +1,7 @@
 // Node 20+ verifies the offline model against the Rust CLI, without a browser.
 const fs = require('node:fs'),path=require('node:path');
 const assert=require('node:assert/strict'), {execFileSync}=require('node:child_process');
-const qa=path.resolve(__dirname,'../output/qa023');fs.mkdirSync(qa,{recursive:true});
+const qa=path.resolve(__dirname,'../output/qa10');fs.mkdirSync(qa,{recursive:true});
 const binary=path.resolve(process.argv[2]),dir=fs.mkdtempSync(path.join(qa,'studio-'));
 const run=(...args)=>execFileSync(binary,args,{cwd:dir});
 async function test(){
@@ -45,19 +45,34 @@ async function test(){
   for(const old of legacyCards)assert.deepEqual(decode(old),{name:old.name,values:{...base,...old.values},locked:old.locked,migrated:true});
   const legacy5={...card,schema_version:5,evaluator_version:'0.2.3',values:Object.fromEntries([...data.v022Keys,'hair_style','hair_volume','hair_color','skin_softness'].map(k=>[k,base[k]]))};
   assert.deepEqual(decode(legacy5),{name:legacy5.name,values:{...base,...legacy5.values},locked:legacy5.locked,migrated:true});
-  const current={...card,schema_version:6,evaluator_version:'0.5.0',values:{...base,...pack.presets[0].values}};
+  const legacy6={...card,schema_version:6,evaluator_version:'0.5.0',values:Object.fromEntries(data.v05Keys.map(k=>[k,base[k]]))};
+  assert.deepEqual(decode(legacy6),{name:legacy6.name,values:{...base,...legacy6.values},locked:legacy6.locked,migrated:true});
+  for(const [key,value] of [['hair_style',4],['pose',7]])assert.throws(()=>decode({...legacy6,values:{...legacy6.values,[key]:value}}));
+  const current={...card,schema_version:7,evaluator_version:'1.0.0',values:{...base,...pack.presets[0].values}};
   assert.deepEqual(decode(current),{name:current.name,values:current.values,locked:current.locked,migrated:false});
-  for(const value of [-1,0.5,2.5,4])assert.throws(()=>decode({...current,values:{...current.values,hair_style:value}}));
+  for(const value of [-1,0.5,2.5,5])assert.throws(()=>decode({...current,values:{...current.values,hair_style:value}}));
   for(const key of ['hair_volume','hair_color','skin_softness'])for(const value of [-1.01,1.01])assert.throws(()=>decode({...current,values:{...current.values,[key]:value}}));
   assert.throws(()=>decode({...current,values:{...current.values,skin_tone:null}}));
   assert.throws(()=>decode({...current,asset_pack:{id:'mh-reference',digest:'unknown'}}));
+  assert.equal(pack.parameters.length,84);
+  assert.equal(data.v05Keys.length,71);
+  const bodyKeys=['neck_width','chest_width','waist_width','hip_width','arm_girth','thigh_girth','calf_girth','torso_depth'];
+  for(const preset of pack.presets.filter(p=>p.scope==='full'))for(const key of bodyKeys)assert(key in preset.values);
+  for(const preset of pack.presets.filter(p=>p.scope==='face'))assert.equal(Object.keys(preset.values).length,60);
+  const seqMesh=model.shape({...base,pose_mirror:1,head_yaw:.4,hand_left:.6,hand_right:-.3});
+  const seq=parse(Buffer.from(await model.exportGLB(seqMesh,[4,7,6]).arrayBuffer()));
+  assert.equal(seq.doc.animations.length,1);
+  for(const sampler of seq.doc.animations[0].samplers){assert.equal(seq.doc.accessors[sampler.input].count,52);assert.equal(seq.doc.accessors[sampler.output].count,52);}
+  for(const key of bodyKeys)for(const value of [-1,1])assert.notDeepEqual(Array.from(model.shape({...base,[key]:value}).positions),Array.from(model.shape(base).positions),key);
   const cases=pack.presets.map(p=>({...base,...p.values}));
   cases.push(base);
   for(const key of ['blink','jaw_open','smile','brow_mood','pose_amount','cloth_color'])for(const value of (['smile','brow_mood','cloth_color'].includes(key)?[-1,1]:[0,1]))cases.push({...base,[key]:value});
-  for(const pose of [1,2,3,4,5,6])for(const outfit of [0,1,2])cases.push({...base,pose,outfit,hair_style:pose%4});
+  for(const pose of [1,2,3,4,5,6,7,8])for(const outfit of [0,1,2])cases.push({...base,pose,outfit,hair_style:pose%5});
   const added=['gaze_x','gaze_y','iris_size','iris_hue','brow_thickness','lash_length','skin_tone','skin_warmth','lip_tint'];
   for(const key of added)for(const value of [-1,1])cases.push({...base,[key]:value});
-  for(const style of [1,2,3])for(const volume of [-1,0,1])for(const color of [-1,1])cases.push({...base,hair_style:style,hair_volume:volume,hair_color:color});
+  for(const key of bodyKeys)for(const value of [-1,1])cases.push({...base,[key]:value});
+  for(const key of ['head_yaw','head_pitch','hand_left','hand_right'])for(const value of [-1,1])cases.push({...base,pose:7,pose_mirror:1,[key]:value});
+  for(const style of [1,2,3,4])for(const volume of [-1,0,1])for(const color of [-1,1])cases.push({...base,hair_style:style,hair_volume:volume,hair_color:color});
   for(const value of [-1,1])cases.push({...base,skin_softness:value,hair_style:2});
   for(let i=0;i<4;i++){
     const fields={...base,height_cm:[145,192,166.589,181.1][i]};
@@ -65,6 +80,7 @@ async function test(){
       if(key==='hair_style')fields[key]=i;
       else if(key==='pose')fields[key]=i;
       else if(key==='outfit')fields[key]=i%3;
+      else if(key==='pose_mirror')fields[key]=i%2;
       else if(['blink','jaw_open','pose_amount'].includes(key))fields[key]=i%2;
       else if(key!=='height_cm')fields[key]=i<2?(i===1?1:-1):Math.cos(i+j);
     }
@@ -138,7 +154,7 @@ async function test(){
   assert.notDeepEqual(Array.from(posed.positions),Array.from(plain.positions),'pose changes displayed positions');
   assert.equal(plain.eyeStart>13380,true);
   assert.deepEqual(Array.from(plain.positions.slice(0,13380*3)),Array.from(soft.positions.slice(0,13380*3)));
-  for(const style of [1,2,3]){
+  for(const style of [1,2,3,4]){
     const hair=model.shape({...base,hair_style:style});
     assert.deepEqual(Array.from(hair.positions.slice(0,plain.eyeStart*3)),Array.from(plain.positions.slice(0,plain.eyeStart*3)));
   }

@@ -44,7 +44,7 @@ pub fn list() -> Value {
         ("preview_character","Render fixed body or head four-view PNG images of the requested current revision.",object(json!({"character_id":identifier(),"revision":revision(),"framing":{"type":"string","enum":["body","head"]}}),&["character_id","revision","framing"])),
         ("save_character","Save the requested current revision as a new persistent local character card.",object(json!({"character_id":identifier(),"revision":revision()}),&["character_id","revision"])),
         ("load_character","Create a new character instance from a persistent local card, starting at revision one.",object(json!({"card_id":identifier()}),&["card_id"])),
-        ("export_character","Export the requested current revision as a self-contained GLB with skeleton, pose and camera metadata file.",object(json!({"character_id":identifier(),"revision":revision(),"format":{"type":"string","enum":["glb"]}}),&["character_id","revision","format"])),
+        ("export_character","Export the requested current revision as a self-contained GLB with skeleton, pose and camera metadata. Optional sequence plays 1 to 8 full poses in order, returning to rest between them.",object(json!({"character_id":identifier(),"revision":revision(),"format":{"type":"string","enum":["glb"]},"sequence":{"type":"array","minItems":1,"maxItems":8,"items":{"type":"integer","minimum":1,"maximum":8}}}),&["character_id","revision","format"])),
     ];
     Value::Array(specs.into_iter().map(|(name,description,input)|json!({"name":name,"description":description,"inputSchema":input,"outputSchema":output(name=="list_parameters")})).collect())
 }
@@ -130,6 +130,12 @@ fn check(schema: &Value, value: &Value, path: &str) -> Result<(), String> {
             let Some(items) = value.as_array() else {
                 return fail("expected array");
             };
+            if schema["minItems"]
+                .as_u64()
+                .is_some_and(|min| (items.len() as u64) < min)
+            {
+                return fail("too few array items");
+            }
             if schema["maxItems"]
                 .as_u64()
                 .is_some_and(|max| items.len() as u64 > max)
@@ -240,7 +246,7 @@ mod tests {
                 .is_err());
             }
         }
-        for value in [0., 1., 2., 3.] {
+        for value in [0., 1., 2., 3., 4.] {
             validate(
                 "edit_character",
                 &json!({"character_id":"c1","if_revision":1,"values":{"hair_style":value}}),
@@ -326,7 +332,7 @@ mod tests {
                 .as_object()
                 .unwrap()
                 .len(),
-            71
+            84
         );
     }
 }

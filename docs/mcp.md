@@ -1,8 +1,8 @@
 # MCP 工具与角色卡
 
-[返回首页](../README.md) · [v0.5.0 已实现](v0.5.md)
+[返回首页](../README.md) · [v1.0.0 已实现](v1.0.md)
 
-v0.5.0 提供 8 个 MCP 工具、71 个角色参数。客户端可创建和编辑角色、预览、保存角色卡、加载角色卡并导出带骨架、姿势和相机的 GLB。使用 `nuwacraft mcp` 启动服务，内置资产包为 `mh-reference`。完整版本说明见 [v0.5.0](v0.5.md)。
+v1.0.0 提供 8 个 MCP 工具和 84 个角色参数。客户端可创建和编辑角色、预览、保存与加载角色卡，并导出带骨架、姿势和相机的 GLB。使用 `nuwacraft mcp` 启动服务，内置资产包为 `mh-reference`。CLI 还提供 `nuwacraft catalog`、`nuwacraft render DIR --card FILE.json` 和 `nuwacraft sequence DIR 4,7,6`。完整版本说明见 [v1.0.0](v1.0.md)。
 
 ## 连接和发现
 
@@ -21,15 +21,15 @@ v0.5.0 提供 8 个 MCP 工具、71 个角色参数。客户端可创建和编�
 | `preview_character` | `character_id`、`revision`、`framing` | 一张四格 PNG、相机标识、实际渲染的版本及测量值 |
 | `save_character` | `character_id`、`revision` | 新建本地 JSON 角色卡并返回持久 `card_id` |
 | `load_character` | `card_id` | 从卡片建立一个新实例，版本从 1 开始 |
-| `export_character` | `character_id`、`revision`、`format` | 首版仅 `glb`，返回文件 URI、字节数及来源版本 |
+| `export_character` | `character_id`、`revision`、`format`，可选 `sequence` | `format` 为 `glb`，序列为 1 至 8 个 1 至 8 的整数，返回文件 URI、字节数及来源版本 |
 
 角色实例随进程结束释放，卡片在本地持久保存。卡片和导出结果由服务在配置目录内分配新文件名。角色昵称不参与路径拼接。工具不能接受任意绝对路径、脚本或远程下载地址。
 
 ## 参数与角色预设
 
-`list_parameters` 返回 71 个参数的范围、单位、默认值、推荐取景和预设内容。姿势 `pose` 取 0 到 6：中立、抬臂、屈肘、提膝、弓步冲拳、金鸡独立、侧踢；`pose_amount` 为 0 到 1，默认 1。`outfit` 为 0 到 2，支持青色素模、交领练功服和短打。表情参数包括眨眼、张嘴、微笑和眉形情绪。创建和编辑时可传入 `preset`，先应用预设，再应用 `values`。编辑仅使用预设时传入 `"values": {}`。锁定项与预设冲突时整次拒绝。参数目录也可在离线工坊操作。
+`list_parameters` 返回 84 个参数的范围、单位、默认值、推荐取景和预设内容。姿势 `pose` 取 0 到 8：中立、抬臂、屈肘、提膝、弓步冲拳、金鸡独立、侧踢、马步、空势；`pose_amount` 为 0 到 1，默认 1。`outfit` 为 0 到 2，支持青色素模、交领练功服和短打。表情参数包括眨眼、张嘴、微笑和眉形情绪。创建和编辑时可传入 `preset`，先应用预设，再应用 `values`。编辑仅使用预设时传入 `"values": {}`。锁定项与预设冲突时整次拒绝。参数目录也可在离线工坊操作。
 
-用 `{"group":"hair"}` 查询发型、发色和蓬松度。`hair_style` 取整数 0、1、2、3，依次对应无发、侧分、挽髻、短发。应用 `_face` 预设时保留发型组和身体组。
+用 `{"group":"hair"}` 查询发型、发色和蓬松度。`hair_style` 取整数 0 至 4，依次对应无发、侧分、挽髻、短发、高马尾。应用 `_face` 预设时保留发型组和身体组。
 
 用 `{"group":"look"}` 查看视线、虹膜、眉毛和睫毛，用 `{"group":"skin"}` 查看肤色、唇色和肤质。角色正面朝向镜头时，`gaze_x` 为正表示向画面右侧看。转动观察视角不会改变角色已保存的视线。
 
@@ -88,6 +88,12 @@ v0.5.0 提供 8 个 MCP 工具、71 个角色参数。客户端可创建和编�
 
 `framing` 可取 `body` 或 `head`。预览图片块的 `mimeType` 为 `image/png`，`data` 只存 Base64 数据。较大的 GLB 单独写入本地，避免将网格塞进模型上下文。
 
+## 动作序列导出
+
+`export_character` 可选接收 `sequence` 数组，长度为 1 至 8，每项是 1 至 8 的整数动作编号。序列使用同一角色、镜向和完整动作进度。每招之后回到中立，再进入下一招。GLB 采样点数为 `1 + 17*n`，时长为 `2.125*n` 秒，默认场景定格在第一招的完整动作峰值。服装、头部方向、左右手型和镜向沿用角色当前参数。
+
+CLI 可用 `nuwacraft sequence DIR 4,7,6 --preset willow` 导出同类序列；`nuwacraft render DIR --card FILE.json` 从角色卡渲染 PNG 和 GLB。参数与预设目录可通过 `nuwacraft catalog` 读取。
+
 ## 修改与错误处理
 
 - `values` 是绝对值映射。首版 `shoulder_width` 和 `nose_width` 均为无量纲数，范围 −1 到 1，默认 0。未传入的字段保持不变。相同版本下重复写入相同状态不增加版本。
@@ -97,7 +103,7 @@ v0.5.0 提供 8 个 MCP 工具、71 个角色参数。客户端可创建和编�
 
 ## 角色卡
 
-v0.5.0 写入 `schema_version=6`、`evaluator_version="0.5.0"` 和完整的 71 项参数。读取 schema 1 至 5 的兼容角色卡时，补齐新增参数的默认值并返回迁移说明；原文件保持不变。姿势默认进度为 1，因此旧卡缺少 `pose_amount` 时会采用完整动作进度，其姿势仍为中立。
+v1.0.0 写入 `schema_version=7`、`evaluator_version="1.0.0"` 和完整的 84 项参数。读取 schema 1 至 6 的兼容角色卡时，补齐新增参数的默认值并返回迁移说明；原文件保持不变。姿势默认进度为 1，因此旧卡缺少 `pose_amount` 时会采用完整动作进度，其姿势仍为中立。
 
 下面是一个旧版迁移输入示意卡片，`asset_pack.digest` 是占位符，实际保存时由服务写入清单的完整 SHA-256 摘要。卡片只保存可重建人物的输入，派生网格和测量结果在加载时重新求值。
 
